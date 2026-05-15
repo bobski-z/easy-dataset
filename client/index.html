@@ -1,0 +1,1546 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 亲情陪伴系统</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: linear-gradient(135deg, #0f0c29 0%, #302b63 50%, #24243e 100%);
+            min-height: 100vh; color: #e0e0e0;
+            display: flex; flex-direction: column; align-items: center; padding: 20px 16px;
+        }
+        .container { width: 100%; max-width: 560px; }
+        h1 { text-align: center; font-size: 22px; font-weight: 600; color: #fff; margin-bottom: 4px; letter-spacing: 1px; }
+        .subtitle { text-align: center; font-size: 13px; color: #8888aa; margin-bottom: 20px; }
+        .card {
+            background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08);
+            border-radius: 14px; padding: 22px; margin-bottom: 18px; backdrop-filter: blur(10px);
+        }
+        .card-title { font-size: 15px; font-weight: 600; color: #c0c0e0; margin-bottom: 16px; }
+        label { display: block; font-size: 13px; color: #9999bb; margin-bottom: 6px; margin-top: 12px; }
+        label:first-of-type { margin-top: 0; }
+        input[type="text"] {
+            width: 100%; padding: 10px 14px; border: 1px solid rgba(255,255,255,0.12);
+            border-radius: 8px; background: rgba(0,0,0,0.3); color: #fff; font-size: 14px; outline: none;
+        }
+        input[type="text"]:focus { border-color: #7c6fff; }
+        input[type="file"] {
+            width: 100%; padding: 8px; font-size: 13px; color: #aaa;
+            background: rgba(0,0,0,0.2); border: 1px dashed rgba(255,255,255,0.15); border-radius: 8px; cursor: pointer;
+        }
+        input[type="file"]::file-selector-button {
+            padding: 6px 16px; border: none; border-radius: 6px; background: #7c6fff; color: #fff; font-size: 13px; cursor: pointer; margin-right: 10px;
+        }
+        .btn {
+            display: inline-flex; align-items: center; justify-content: center;
+            padding: 10px 24px; border: none; border-radius: 8px; font-size: 14px; font-weight: 500; cursor: pointer; transition: all 0.2s;
+        }
+        .btn:active { transform: scale(0.97); }
+        .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+        .btn-primary { background: linear-gradient(135deg, #7c6fff, #a855f7); color: #fff; width: 100%; }
+        .btn-primary:hover { opacity: 0.9; }
+        .btn-connect { background: linear-gradient(135deg, #22c55e, #16a34a); color: #fff; width: auto; min-width: 120px; }
+        .btn-connect:hover { opacity: 0.9; }
+        .btn-connect.connected { background: linear-gradient(135deg, #ef4444, #dc2626); }
+        .icon-btn {
+            width: 64px; height: 64px; border: none; border-radius: 50%;
+            display: inline-flex; align-items: center; justify-content: center;
+            cursor: pointer; transition: all 0.25s; flex-shrink: 0;
+        }
+        .icon-btn:active { transform: scale(0.92); }
+        .icon-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+        .icon-btn.idle { background: rgba(34,197,94,0.15); }
+        .icon-btn.idle:hover { background: rgba(34,197,94,0.25); }
+        .icon-btn.idle svg { fill: #22c55e; }
+        .icon-btn.active { background: rgba(239,68,68,0.2); animation: iconPulse 1.5s ease-in-out infinite; }
+        .icon-btn.active svg { fill: #ef4444; }
+        .icon-btn svg { width: 28px; height: 28px; }
+        .icon-btn.idle.replay-btn svg { fill: #ef4444; }
+        .icon-btn.active.replay-btn svg { fill: #ef4444; }
+        .icon-btn.hidden { display: none !important; }
+        .icon-btn-group { display: flex; gap: 16px; align-items: center; justify-content: center; padding: 14px 0 6px; }
+        .text-input-bar { display: flex; gap: 8px; margin-top: 6px; }
+        .text-input-bar input[type="text"] { flex: 1; }
+        .btn-send {
+            background: linear-gradient(135deg, #7c6fff, #a855f7); color: #fff;
+            padding: 10px 18px; border: none; border-radius: 8px; font-size: 14px;
+            cursor: pointer; white-space: nowrap; transition: all 0.2s;
+        }
+        .btn-send:hover { opacity: 0.9; }
+        .btn-send:active { transform: scale(0.97); }
+        .btn-send:disabled { opacity: 0.4; cursor: not-allowed; }
+        @keyframes iconPulse {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(239,68,68,0.3); }
+            50% { box-shadow: 0 0 16px 6px rgba(239,68,68,0.15); }
+        }
+        .btn-secondary { background: rgba(255,255,255,0.08); color: #c0c0e0; border: 1px solid rgba(255,255,255,0.12); width: 100%; }
+        .btn-secondary:hover { background: rgba(255,255,255,0.12); }
+        .btn-row { display: flex; gap: 10px; margin-top: 14px; }
+        .btn-row .btn { flex: 1; }
+        .video-wrapper { position: relative; width: 100%; margin-bottom: 18px; border-radius: 14px; overflow: hidden; background: #000; min-height: 350px; aspect-ratio: 1/1; }
+        .standby-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%; min-height: 280px;
+            display: flex; align-items: center; justify-content: center; flex-direction: column;
+            background: #000; pointer-events: none; z-index: 5;
+            opacity: 0; transition: opacity 0.4s;
+            overflow: hidden;
+        }
+        .standby-overlay.visible { opacity: 1; }
+        .idle-video {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            object-fit: cover; display: none;
+        }
+        .idle-video.playing { display: block; }
+        /* 待机视频播放时，隐藏待机图片和图标 */
+        .standby-overlay.has-idle-video .standby-photo,
+        .standby-overlay.has-idle-video .standby-no-photo { display: none; }
+        .standby-overlay.visible { opacity: 1; }
+        .standby-photo {
+            width: 140px; height: 140px; border-radius: 50%; object-fit: cover;
+            border: 3px solid rgba(124, 111, 255, 0.5);
+            animation: standbyPulse 2.5s ease-in-out infinite;
+        }
+        .standby-no-photo {
+            width: 100px; height: 100px; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 40px; color: rgba(124, 111, 255, 0.6);
+            border: 3px solid rgba(124, 111, 255, 0.4);
+            animation: standbyPulse 2.5s ease-in-out infinite;
+        }
+        .standby-text {
+            margin-top: 16px; font-size: 13px; color: rgba(200, 200, 230, 0.7);
+        }
+        @keyframes standbyPulse {
+            0%, 100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(124, 111, 255, 0.3); }
+            50% { transform: scale(1.05); box-shadow: 0 0 24px 8px rgba(124, 111, 255, 0.15); }
+        }
+        #video-player { width: 100%; display: block; min-height: 280px; background: #000; object-fit: cover; }
+        video { width: 100%; height: 100%; display: block; min-height: 280px; background: #000; object-fit: cover; }
+        .status-bar { text-align: center; font-size: 13px; color: #8888aa; padding: 8px 0; min-height: 32px; }
+        .status-bar.error { color: #ef4444; }
+        .status-bar.success { color: #22c55e; }
+        .connect-bar {
+            background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08);
+            border-radius: 14px; padding: 16px 22px; margin-bottom: 18px; backdrop-filter: blur(10px);
+            display: flex; gap: 12px; align-items: flex-end;
+        }
+        .connect-bar .username-group { flex: 1 1 0; min-width: 0; }
+        .connect-bar .btn { padding: 10px 18px; white-space: nowrap; width: auto; min-width: 120px; }
+        .progress-bar { margin-top: 12px; }
+        .progress-track { height: 6px; background: rgba(255,255,255,0.1); border-radius: 3px; overflow: hidden; }
+        .progress-fill { height: 100%; background: linear-gradient(90deg, #22c55e, #7c6fff); border-radius: 3px; transition: width 0.3s; }
+        .progress-text { font-size: 12px; color: #8888aa; margin-top: 6px; text-align: center; }
+        .field-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+        .field-tag {
+            font-size: 11px; padding: 3px 10px; border-radius: 12px;
+            background: rgba(255,255,255,0.08); color: #8888aa;
+        }
+        .field-tag.done { background: rgba(34,197,94,0.2); color: #22c55e; }
+        .hidden { display: none !important; }
+
+        /* ── Wizard Modal ── */
+        .wizard-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.7); backdrop-filter: blur(6px);
+            z-index: 1000; display: flex; align-items: center; justify-content: center;
+        }
+        .wizard-card {
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            border: 1px solid rgba(255,255,255,0.1); border-radius: 16px;
+            padding: 28px 32px; width: 90%; max-width: 440px;
+            box-shadow: 0 8px 40px rgba(0,0,0,0.5);
+        }
+        .wizard-header h2 { font-size: 18px; color: #fff; margin-bottom: 4px; }
+        .wizard-header p { font-size: 13px; color: #8888aa; margin-bottom: 18px; }
+        .wizard-steps-bar {
+            display: flex; gap: 8px; margin-bottom: 24px;
+        }
+        .wizard-step-dot {
+            flex: 1; height: 4px; border-radius: 2px;
+            background: rgba(255,255,255,0.12); transition: background 0.3s;
+        }
+        .wizard-step-dot.active { background: #7c6fff; }
+        .wizard-step-dot.done { background: #22c55e; }
+        .wizard-step-content { min-height: 180px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+        .wizard-question { font-size: 16px; color: #e0e0e0; margin-bottom: 20px; text-align: center; }
+        .wizard-slider { width: 100%; margin: 10px 0; -webkit-appearance: none; appearance: none; height: 6px; border-radius: 3px; background: rgba(255,255,255,0.15); outline: none; }
+        .wizard-slider::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 24px; height: 24px; border-radius: 50%; background: #7c6fff; cursor: pointer; border: 2px solid #fff; }
+        .wizard-slider::-moz-range-thumb { width: 24px; height: 24px; border-radius: 50%; background: #7c6fff; cursor: pointer; border: 2px solid #fff; }
+        .slider-value { font-size: 28px; color: #7c6fff; font-weight: 700; margin-bottom: 8px; }
+        .wizard-select {
+            width: 100%; padding: 12px 16px; border: 1px solid rgba(255,255,255,0.15);
+            border-radius: 10px; background: rgba(0,0,0,0.4); color: #fff;
+            font-size: 15px; outline: none; cursor: pointer; -webkit-appearance: none; appearance: none;
+        }
+        .wizard-select:focus { border-color: #7c6fff; }
+        .wizard-select option { background: #1a1a2e; color: #fff; }
+        .wizard-actions { display: flex; gap: 10px; margin-top: 24px; }
+        .wizard-btn { flex: 1; padding: 12px; border: none; border-radius: 10px; font-size: 14px; font-weight: 500; cursor: pointer; }
+        .wizard-btn-back { background: rgba(255,255,255,0.08); color: #c0c0e0; }
+        .wizard-btn-back:hover { background: rgba(255,255,255,0.12); }
+        .wizard-btn-next { background: linear-gradient(135deg, #7c6fff, #a855f7); color: #fff; }
+        .wizard-btn-next:hover { opacity: 0.9; }
+        .wizard-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+        .wizard-description {
+            min-height: 180px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+        }
+        .wizard-description p { font-size: 15px; color: #e0e0e0; line-height: 1.7; margin-bottom: 20px; }
+        .wizard-description .char-desc {
+            background: rgba(124,111,255,0.1); border: 1px solid rgba(124,111,255,0.25);
+            border-radius: 12px; padding: 18px 22px; margin-bottom: 20px; font-size: 14px; color: #c8c8f0; line-height: 1.8;
+        }
+        .wizard-btn-start {
+            padding: 14px 48px; border: none; border-radius: 12px;
+            background: linear-gradient(135deg, #7c6fff, #a855f7); color: #fff;
+            font-size: 16px; font-weight: 600; cursor: pointer;
+        }
+        .wizard-btn-start:hover { opacity: 0.9; }
+
+        @keyframes toastFade {
+            0% { opacity: 0; transform: translateX(-50%) translateY(-10px); }
+            15% { opacity: 1; transform: translateX(-50%) translateY(0); }
+            75% { opacity: 1; } 100% { opacity: 0; transform: translateX(-50%) translateY(-10px); }
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>AI 亲情陪伴系统</h1>
+    <p class="subtitle">原音再现 · 实时对话 · 视频交流</p>
+
+    <!-- 连接栏 -->
+    <div class="connect-bar">
+        <div class="username-group">
+            <label for="username">用户名</label>
+            <input type="text" id="username" value="user001" placeholder="输入用户名">
+        </div>
+        <button id="connect-btn" class="btn btn-connect">建立连接</button>
+    </div>
+
+    <!-- 身份特征完善视图 -->
+    <div id="onboarding-view" class="hidden">
+        <div class="card">
+            <div class="card-title">上传资源 · 图片 + 克隆音频</div>
+            <label for="user-image">人物图片</label>
+            <input type="file" id="user-image" accept="image/*">
+            <label for="sample-audio">克隆音频（样本）</label>
+            <input type="file" id="sample-audio" accept="audio/*">
+            <div class="btn-row">
+                <button id="upload-btn" class="btn btn-primary">一键上传图片 + 音频</button>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-title">身份特征完善</div>
+            <div class="progress-bar">
+                <div class="progress-track">
+                    <div id="progress-fill" class="progress-fill" style="width: 0%"></div>
+                </div>
+                <div id="progress-text" class="progress-text">0 / 9 已完成</div>
+            </div>
+            <div id="field-tags" class="field-tags"></div>
+        </div>
+
+        <!-- 语音交互区域已替换为前端向导，保留备用 -->
+        <!--
+        <div class="card">
+            <div class="card-title">语音交互 · 回答身份问题</div>
+            <div class="video-wrapper">
+                <video id="onboard-video" playsinline autoplay></video>
+                <div id="onboard-standby" class="standby-overlay visible">
+                    <div class="standby-no-photo">👤</div>
+                    <div class="standby-text">等待上传资源</div>
+                </div>
+            </div>
+            <div class="icon-btn-group">
+                <button id="onboard-record-btn" class="icon-btn idle hidden" disabled title="开始录音">
+                    <svg viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10a1 1 0 1 0 2 0 1 1 0 0 0-2 0zM17 8a1 1 0 1 0 2 0 1 1 0 0 0-2 0zM15 6a1 1 0 1 0 2 0 1 1 0 0 0-2 0zM1 10a1 1 0 1 0 2 0 1 1 0 0 0-2 0zM3 8a1 1 0 1 0 2 0 1 1 0 0 0-2 0zM5 6a1 1 0 1 0 2 0 1 1 0 0 0-2 0z"/><path d="M12 15c-3.31 0-6 2.69-6 6h12c0-3.31-2.69-6-6-6z"/></svg>
+                </button>
+                <button id="onboard-stop-btn" class="icon-btn active hidden" title="停止并发送">
+                    <svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+                </button>
+            </div>
+            <div id="onboard-status" class="status-bar">等待上传资源</div>
+        </div>
+        -->
+    </div>
+
+    <!-- 对话视图 -->
+    <div id="chat-view" class="hidden">
+        <div class="video-wrapper">
+            <video id="chat-video" playsinline autoplay></video>
+            <div id="chat-standby" class="standby-overlay visible">
+                <video id="idle-video" class="idle-video" loop muted playsinline></video>
+                <div class="standby-no-photo">👤</div>
+                <div class="standby-text">等待对话</div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-title">语音对话 · 实时交互</div>
+            <div class="icon-btn-group">
+                <button id="record-icon-btn" class="icon-btn idle" disabled title="开始录音">
+                    <svg viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10a1 1 0 1 0 2 0 1 1 0 0 0-2 0zM17 8a1 1 0 1 0 2 0 1 1 0 0 0-2 0zM15 6a1 1 0 1 0 2 0 1 1 0 0 0-2 0zM1 10a1 1 0 1 0 2 0 1 1 0 0 0-2 0zM3 8a1 1 0 1 0 2 0 1 1 0 0 0-2 0zM5 6a1 1 0 1 0 2 0 1 1 0 0 0-2 0z"/><path d="M12 15c-3.31 0-6 2.69-6 6h12c0-3.31-2.69-6-6-6z"/></svg>
+                </button>
+                <button id="stop-icon-btn" class="icon-btn active hidden" title="停止并发送">
+                    <svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+                </button>
+                <button id="replay-icon-btn" class="icon-btn idle replay-btn" title="回放完整视频">
+                    <svg viewBox="0 0 24 24"><path d="M12 4a8 8 0 0 0-8 8H2l3.5 4 3.5-4H5A6 6 0 0 1 12 10a6 6 0 0 1 6 6h2a8 8 0 0 0-8-12z"/><path d="M10 8l4 3.2L10 14.4V8z"/></svg>
+                </button>
+            </div>
+            <div class="text-input-bar">
+                <input type="text" id="chat-text-input" placeholder="输入文字发送..." disabled>
+                <button id="send-text-btn" class="btn-send" disabled>发送</button>
+            </div>
+        </div>
+        <div id="chat-status" class="status-bar">等待对话</div>
+    </div>
+
+    <!-- 人物设定向导模态框 -->
+    <div id="wizard-overlay" class="wizard-overlay hidden">
+        <div class="wizard-card">
+            <div class="wizard-header">
+                <h2>请完善我的基本信息</h2>
+                <p id="wizard-subtitle">共 5 步，正在第 1 步</p>
+            </div>
+            <div id="wizard-steps-bar" class="wizard-steps-bar"></div>
+            <div id="wizard-step-content" class="wizard-step-content"></div>
+            <div class="wizard-actions" id="wizard-actions">
+                <button id="wizard-btn-back" class="wizard-btn wizard-btn-back">上一步</button>
+                <button id="wizard-btn-next" class="wizard-btn wizard-btn-next">确认</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+var API_BASE = 'http://172.18.4.227:20261';
+var WS_BASE = 'ws://172.18.4.227:20261';
+
+var state = {
+    username: '',
+    isConnected: false,
+    ws: null,
+    currentView: '',
+    // Recording
+    isRecording: false,
+    mediaRecorder: null,
+    audioChunks: [],
+    // MSE for video
+    mediaSource: null,
+    sourceBuffer: null,
+    initReceived: false,
+    pendingBuffers: [],
+    finalVideoPath: '',
+    aborted: false,
+    streamAbortController: null,
+    // Onboarding
+    missingFields: [],
+    uploaded: false,
+    isProcessing: false,
+    onboardingStarted: false,
+    // Which video player is active
+    activeVideoPlayer: null,
+    activeMSE: null,
+    // Standby (user image for standby overlay)
+    userImageObjectUrl: '',
+    // Initial buffering: delay playback until enough data accumulates
+    firstAppendTime: 0,
+    initialPlayScheduled: false,
+    initialBufferDone: false,
+    // Video has decoded a frame and can replace standby without black flash
+    standbyHideReady: false,
+    // Idle video
+    idleVideoUrl: '',          // URL of the user's idle standby video
+    idleVideoLoaded: false,    // Whether idle video is available and loaded
+};
+
+// DOM elements
+var usernameInput = document.getElementById('username');
+var connectBtn = document.getElementById('connect-btn');
+var uploadBtn = document.getElementById('upload-btn');
+var userImageInput = document.getElementById('user-image');
+var sampleAudioInput = document.getElementById('sample-audio');
+var recordIconBtn = document.getElementById('record-icon-btn');
+var stopIconBtn = document.getElementById('stop-icon-btn');
+var replayIconBtn = document.getElementById('replay-icon-btn');
+var chatTextInput = document.getElementById('chat-text-input');
+var sendTextBtn = document.getElementById('send-text-btn');
+var onboardRecordBtn = document.getElementById('onboard-record-btn');
+var onboardStopBtn = document.getElementById('onboard-stop-btn');
+var onboardingView = document.getElementById('onboarding-view');
+var chatView = document.getElementById('chat-view');
+var progressFill = document.getElementById('progress-fill');
+var progressText = document.getElementById('progress-text');
+var fieldTags = document.getElementById('field-tags');
+var onboardStatus = document.getElementById('onboard-status');
+var chatStatus = document.getElementById('chat-status');
+var onboardStandby = document.getElementById('onboard-standby');
+var chatStandby = document.getElementById('chat-standby');
+var idleVideo = document.getElementById('idle-video');
+
+// Field labels for display
+var FIELD_LABELS = {
+    name: '名字', age: '年龄', gender: '性别', location: '所在地',
+    catchphrases: '口头语', personality: '性格特点', hobbies: '兴趣爱好',
+    relationship: '与我的关系', occupation: '职业', accent: '口音'
+};
+
+// ──────────────────────────────────────────────
+// Utility functions
+// ──────────────────────────────────────────────
+function showToast(msg) {
+    var t = document.createElement('div'); t.textContent = msg;
+    t.style.cssText = 'position:fixed;top:20px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,0.85);color:#fff;padding:8px 24px;border-radius:8px;z-index:9999;font-size:14px;animation:toastFade 2s forwards;';
+    document.body.appendChild(t); setTimeout(function() { t.remove(); }, 2200);
+}
+
+function base64ToUint8(b64) {
+    var bin = atob(b64); var arr = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i); return arr;
+}
+
+function setStatus(el, text, type) {
+    if (!el) return;
+    el.textContent = text; el.className = 'status-bar';
+    if (type === 'error') el.classList.add('error');
+    if (type === 'success') el.classList.add('success');
+}
+
+// ──────────────────────────────────────────────
+// Standby overlay helpers
+// ──────────────────────────────────────────────
+function getActiveStandby() {
+    return state.currentView === 'onboarding' ? onboardStandby : chatStandby;
+}
+
+function showStandby(text) {
+    var overlay = getActiveStandby();
+    if (!overlay) return;
+    var textEl = overlay.querySelector('.standby-text');
+    if (textEl && text) textEl.textContent = text;
+    overlay.classList.add('visible');
+    // 如果有空闲视频，确保它在播放（作为待机背景），并标记 overlay 以隐藏图片
+    if (state.idleVideoLoaded && idleVideo) {
+        idleVideo.classList.add('playing');
+        idleVideo.play().catch(function() {});
+        overlay.classList.add('has-idle-video');
+    }
+}
+
+function hideStandby() {
+    var overlay = getActiveStandby();
+    if (overlay) {
+        overlay.classList.remove('visible');
+        overlay.classList.remove('has-idle-video');
+    }
+    // 停止空闲视频播放
+    if (idleVideo) {
+        idleVideo.classList.remove('playing');
+        idleVideo.pause();
+    }
+}
+
+function showThinking() {
+    setStatus(chatStatus, '正在思考...');
+}
+
+function hideThinking() {
+    if (chatStatus && chatStatus.textContent === '正在思考...') {
+        chatStatus.textContent = '';
+        chatStatus.className = 'status-bar';
+    }
+}
+
+function updateStandbyPhoto() {
+    // Update standby overlays on both views with user photo
+    var overlays = document.querySelectorAll('.standby-overlay');
+    for (var i = 0; i < overlays.length; i++) {
+        var existing = overlays[i].querySelector('.standby-photo, .standby-no-photo');
+        if (existing) existing.remove();
+        if (state.userImageObjectUrl) {
+            var img = document.createElement('img');
+            img.className = 'standby-photo';
+            img.src = state.userImageObjectUrl;
+            img.alt = 'user';
+            overlays[i].insertBefore(img, overlays[i].querySelector('.standby-text'));
+        } else {
+            var div = document.createElement('div');
+            div.className = 'standby-no-photo';
+            div.textContent = '\u{1F464}';
+            overlays[i].insertBefore(div, overlays[i].querySelector('.standby-text'));
+        }
+    }
+}
+
+// ──────────────────────────────────────────────
+// View switching
+// ──────────────────────────────────────────────
+function showView(view) {
+    state.currentView = view;
+    onboardingView.classList.add('hidden');
+    chatView.classList.add('hidden');
+    if (view === 'onboarding') {
+        onboardingView.classList.remove('hidden');
+        state.activeVideoPlayer = document.getElementById('onboard-video');
+    } else if (view === 'chat') {
+        chatView.classList.remove('hidden');
+        state.activeVideoPlayer = document.getElementById('chat-video');
+        // 进入对话视图时显示待机动画
+        showStandby('等待对话');
+        recordIconBtn.disabled = false;
+        recordIconBtn.classList.add('idle');
+        recordIconBtn.classList.remove('active');
+        // Enable text input
+        chatTextInput.disabled = false;
+        sendTextBtn.disabled = false;
+        // 同步连接按钮状态
+        if (state.isConnected) {
+            connectBtn.textContent = '断开连接';
+            connectBtn.classList.add('connected');
+        }
+        // 尝试加载空闲视频
+        tryLoadIdleVideo(state.username);
+    }
+}
+
+function updateProgress(missing) {
+    var total = 5;
+    var done = total - missing.length;
+    var pct = Math.round((done / total) * 100);
+    progressFill.style.width = pct + '%';
+    progressText.textContent = done + ' / ' + total + ' 已完成';
+    // Update field tags
+    fieldTags.innerHTML = '';
+    var allFields = ['age', 'occupation', 'relationship', 'personality', 'accent'];
+    for (var i = 0; i < allFields.length; i++) {
+        var span = document.createElement('span');
+        span.className = 'field-tag';
+        span.textContent = FIELD_LABELS[allFields[i]] || allFields[i];
+        if (missing.indexOf(allFields[i]) === -1) span.classList.add('done');
+        fieldTags.appendChild(span);
+    }
+}
+
+// ──────────────────────────────────────────────
+// WebSocket connection
+// ──────────────────────────────────────────────
+connectBtn.addEventListener('click', function() {
+    if (state.isConnected) {
+        // Disconnect
+        if (state.ws) state.ws.close();
+        return;
+    }
+    var username = usernameInput.value.trim();
+    if (!username) { showToast('请输入用户名'); return; }
+    state.username = username;
+    connectBtn.textContent = '连接中...';
+    connectBtn.disabled = true;
+
+    var wsUrl = WS_BASE + '/ws/' + encodeURIComponent(username);
+    var ws = new WebSocket(wsUrl);
+
+    ws.onopen = function() {
+        state.isConnected = true;
+        connectBtn.textContent = '断开连接';
+        connectBtn.classList.add('connected');
+        connectBtn.disabled = false;
+        usernameInput.disabled = true;
+        showToast('连接成功');
+    };
+
+    ws.onmessage = function(event) {
+        var data;
+        try { data = JSON.parse(event.data); } catch(e) { return; }
+
+        if (data.status === 'onboarding') {
+            state.missingFields = data.missing_fields || [];
+            updateProgress(state.missingFields);
+            showView('onboarding');
+            if (data.has_resources) {
+                state.uploaded = true;
+                var uploadCard = document.querySelector('#onboarding-view .card:first-child');
+                if (uploadCard) uploadCard.classList.add('hidden');
+                // 角色不完整且有资源，弹出向导
+                if (state.missingFields.length > 0) {
+                    openWizard();
+                }
+            }
+        } else if (data.status === 'ready') {
+            showView('chat');
+            setStatus(chatStatus, '可以进行对话了', 'success');
+        } else if (data.status === 'onboarding_complete') {
+            showToast('身份特征完善完成！');
+            showView('chat');
+            setStatus(chatStatus, '身份特征完善完成，可以开始对话', 'success');
+        }
+    };
+
+    ws.onclose = function() {
+        state.isConnected = false;
+        state.ws = null;
+        state.onboardingStarted = false;
+        state.uploaded = false;
+        state.isProcessing = false;
+        connectBtn.textContent = '建立连接';
+        connectBtn.classList.remove('connected');
+        connectBtn.disabled = false;
+        usernameInput.disabled = false;
+        // 隐藏所有子视图，回到连接页面
+        onboardingView.classList.add('hidden');
+        chatView.classList.add('hidden');
+        // 重置待机动画
+        onboardStandby.classList.add('visible');
+        chatStandby.classList.add('visible');
+        // 禁用文字输入
+        chatTextInput.disabled = true;
+        sendTextBtn.disabled = true;
+        // 停止空闲视频
+        if (idleVideo) {
+            idleVideo.pause();
+            idleVideo.classList.remove('playing');
+            if (state.idleVideoUrl) { URL.revokeObjectURL(state.idleVideoUrl); state.idleVideoUrl = ''; }
+            state.idleVideoLoaded = false;
+        }
+        showToast('连接已断开');
+    };
+
+    ws.onerror = function() {
+        connectBtn.textContent = '建立连接';
+        connectBtn.disabled = false;
+        showToast('连接失败');
+    };
+
+    state.ws = ws;
+});
+
+// ──────────────────────────────────────────────
+// Upload
+// ──────────────────────────────────────────────
+uploadBtn.addEventListener('click', function() {
+    var username = state.username;
+    if (!username) { showToast('请先建立连接'); return; }
+    var img = userImageInput.files[0]; var aud = sampleAudioInput.files[0];
+    if (!img || !aud) { showToast('请选择图片和音频'); return; }
+    showToast('正在上传...'); uploadBtn.disabled = true;
+    var fd = new FormData(); fd.append('username', username); fd.append('user_image', img); fd.append('sample_audio', aud);
+    fetch(API_BASE + '/chat/upload', { method: 'POST', body: fd })
+        .then(function(r) { return r.json().then(function(j) { return { ok: r.ok, data: j }; }); })
+        .then(function(res) {
+            if (res.ok) {
+                state.uploaded = true;
+                // 保存人物图片 URL 用于待机动画
+                if (img) {
+                    state.userImageObjectUrl = URL.createObjectURL(img);
+                    updateStandbyPhoto();
+                }
+                showToast('上传成功');
+                openWizard();
+            } else {
+                showToast('上传失败: ' + (res.data.detail || ''));
+            }
+        })
+        .catch(function(e) { showToast('网络错误: ' + e.message); })
+        .finally(function() { uploadBtn.disabled = false; });
+});
+
+// ──────────────────────────────────────────────
+// Chat recording
+// ──────────────────────────────────────────────
+recordIconBtn.addEventListener('click', function() {
+    if (!state.username) { showToast('请先建立连接'); return; }
+    startRecording(function() { sendAudio('chat'); });
+});
+
+stopIconBtn.addEventListener('click', function() {
+    stopRecording();
+    stopIconBtn.classList.add('hidden');
+    stopIconBtn.classList.remove('active');
+    recordIconBtn.classList.remove('hidden');
+    recordIconBtn.classList.add('idle');
+    recordIconBtn.classList.remove('active');
+});
+
+// ──────────────────────────────────────────────
+// Onboarding recording (已替换为前端向导，保留备用)
+// ──────────────────────────────────────────────
+// onboardRecordBtn.addEventListener('click', function() {
+//     if (!state.username) { showToast('请先建立连接'); return; }
+//     if (!state.uploaded) { showToast('请先上传资源'); return; }
+//     if (state.isProcessing) { showToast('请等待视频播放完成'); return; }
+//     startRecording(function() { sendAudio('onboarding'); });
+// });
+
+// onboardStopBtn.addEventListener('click', function() {
+//     stopRecording();
+//     onboardRecordBtn.classList.remove('hidden');
+//     onboardRecordBtn.classList.add('idle');
+//     onboardStopBtn.classList.add('hidden');
+//     onboardStopBtn.classList.remove('active');
+// });
+
+function startRecording(onComplete) {
+    if (state.currentView === 'onboarding') {
+        onboardRecordBtn.classList.add('hidden');
+        onboardRecordBtn.classList.remove('idle');
+        onboardStopBtn.classList.remove('hidden');
+        onboardStopBtn.classList.add('active');
+    } else {
+        recordIconBtn.classList.add('hidden');
+        recordIconBtn.classList.remove('idle');
+        stopIconBtn.classList.remove('hidden');
+        stopIconBtn.classList.add('active');
+    }
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function(stream) {
+        state.audioChunks = [];
+        state.mediaRecorder = new MediaRecorder(stream, { mimeType: 'audio/webm;codecs=opus' });
+        state.mediaRecorder.ondataavailable = function(e) { if (e.data.size > 0) state.audioChunks.push(e.data); };
+        state.mediaRecorder.onstop = function() {
+            stream.getTracks().forEach(function(t) { t.stop(); });
+            onComplete();
+        };
+        state.mediaRecorder.start();
+        state.isRecording = true;
+    }).catch(function(e) {
+        if (state.currentView === 'onboarding') {
+            onboardStopBtn.classList.add('hidden');
+            onboardStopBtn.classList.remove('active');
+            onboardRecordBtn.classList.remove('hidden');
+            onboardRecordBtn.classList.add('idle');
+        } else {
+            stopIconBtn.classList.add('hidden');
+            stopIconBtn.classList.remove('active');
+            recordIconBtn.classList.remove('hidden');
+            recordIconBtn.classList.add('idle');
+        }
+        showToast('麦克风失败: ' + e.message);
+    });
+}
+
+function stopRecording() {
+    if (state.mediaRecorder && state.isRecording) {
+        state.mediaRecorder.stop();
+        state.isRecording = false;
+    }
+}
+
+// ──────────────────────────────────────────────
+// Start onboarding (已替换为前端向导，保留备用)
+// ──────────────────────────────────────────────
+// async function startOnboarding() {
+//     state.isProcessing = true;
+//     onboardRecordBtn.disabled = true;
+//     onboardRecordBtn.classList.add('hidden');
+//     onboardRecordBtn.classList.remove('idle');
+//     setStatus(onboardStatus, '正在生成问题...');
+//     showStandby('正在生成问题...');
+//     var videoEl = document.getElementById('onboard-video');
+//     var mseOk = await initMSE(videoEl);
+//     if (!mseOk) {
+//         setStatus(onboardStatus, '浏览器不支持视频流播放', 'error');
+//         state.isProcessing = false;
+//         onboardRecordBtn.disabled = false;
+//         onboardRecordBtn.classList.remove('hidden');
+//         onboardRecordBtn.classList.add('idle');
+//         return;
+//     }
+//     var fd = new FormData();
+//     fd.append('username', state.username);
+//     var controller = new AbortController();
+//     state.streamAbortController = controller;
+//     try {
+//         var resp = await fetch(API_BASE + '/chat/onboarding_start', { method: 'POST', body: fd, signal: controller.signal });
+//         if (!resp.ok) {
+//             var errText = await resp.text();
+//             setStatus(onboardStatus, '错误: ' + (errText || resp.statusText), 'error');
+//             cleanupMSE(videoEl);
+//             state.isProcessing = false;
+//             onboardRecordBtn.disabled = false;
+//             onboardRecordBtn.classList.remove('hidden');
+//             onboardRecordBtn.classList.add('idle');
+//             return;
+//         }
+//         setStatus(onboardStatus, '接收视频流...');
+//         var reader = resp.body.getReader();
+//         var decoder = new TextDecoder();
+//         var sseBuffer = '';
+//         var doneStreaming = false;
+//         while (true) {
+//             var result = await reader.read();
+//             if (result.done || doneStreaming) break;
+//             sseBuffer += decoder.decode(result.value, { stream: true });
+//             var parts = sseBuffer.split('\n\n');
+//             sseBuffer = parts.pop();
+//             for (var i = 0; i < parts.length; i++) {
+//                 var p = parts[i].trim();
+//                 if (!p) continue;
+//                 var lines = p.split('\n');
+//                 for (var j = 0; j < lines.length; j++) {
+//                     var l = lines[j];
+//                     if (l.startsWith('data: ')) {
+//                         try {
+//                             var ev = JSON.parse(l.slice(6));
+//                             handleSSEEvent(ev, 'onboarding');
+//                             if (ev.type === 'complete') doneStreaming = true;
+//                         } catch(e) {}
+//                     }
+//                 }
+//             }
+//             if (doneStreaming) break;
+//         }
+//         if (!doneStreaming && sseBuffer.trim().startsWith('data: ')) {
+//             try { handleSSEEvent(JSON.parse(sseBuffer.trim().slice(6)), 'onboarding'); } catch(e) {}
+//         }
+//     } catch(e) {
+//         if (e.name === 'AbortError') return;
+//         setStatus(onboardStatus, '网络错误: ' + e.message, 'error');
+//         cleanupMSE(videoEl);
+//     } finally {
+//         state.streamAbortController = null;
+//         state.isProcessing = false;
+//         if (state.uploaded) {
+//             onboardRecordBtn.disabled = false;
+//             onboardRecordBtn.classList.remove('hidden');
+//             onboardRecordBtn.classList.add('idle');
+//         }
+//     }
+// }
+
+// ──────────────────────────────────────────────
+// MSE video streaming
+// ──────────────────────────────────────────────
+function findSupportedMime() {
+    var list = [
+        'video/mp4; codecs="avc1.640028,mp4a.40.2"',
+        'video/mp4; codecs="avc1.64001F,mp4a.40.2"',
+        'video/mp4; codecs="avc1.4D401F,mp4a.40.2"',
+        'video/mp4; codecs="avc1.42E01F,mp4a.40.2"',
+        'video/mp4; codecs="avc1.640028"',
+        'video/mp4; codecs="avc1.64001F"',
+        'video/mp4; codecs="avc1.4D401F"',
+        'video/mp4; codecs="avc1.42E01F"'
+    ];
+    for (var i = 0; i < list.length; i++) {
+        if (MediaSource.isTypeSupported(list[i])) return list[i];
+    }
+    return '';
+}
+
+function cleanupMSE(videoEl) {
+    if (state.sourceBuffer) {
+        try { state.mediaSource.removeSourceBuffer(state.sourceBuffer); } catch(e) {}
+        state.sourceBuffer = null;
+    }
+    if (state.mediaSource && state.mediaSource.readyState === 'open') {
+        try { state.mediaSource.endOfStream(); } catch(e) {}
+    }
+    if (videoEl.src && videoEl.src.indexOf('blob:') === 0) URL.revokeObjectURL(videoEl.src);
+    state.mediaSource = null;
+    state.standbyHideReady = false;
+    videoEl.removeAttribute('src');
+    videoEl.load();
+}
+
+function initMSE(videoEl) {
+    return new Promise(function(resolve) {
+        cleanupMSE(videoEl);
+        state.initReceived = false;
+        state.pendingBuffers = [];
+        state.aborted = false;
+        state.firstAppendTime = 0;
+        state.initialPlayScheduled = false;
+        state.initialBufferDone = false;
+        var mime = findSupportedMime();
+        if (!mime) { console.error('浏览器不支持 fMP4 MSE'); resolve(false); return; }
+        state.mediaSource = new MediaSource();
+        videoEl.src = URL.createObjectURL(state.mediaSource);
+        videoEl.muted = false;
+        state.mediaSource.addEventListener('sourceopen', function() {
+            state.standbyHideReady = false;
+            // 监听视频解码出帧，成功后隐藏待机遮罩和"正在思考"
+            var onCanPlay = function() {
+                state.standbyHideReady = true;
+                // 只在非初始缓冲阶段隐藏待机；初始缓冲期由 schedulePlay 控制隐藏时机
+                if (state.initialBufferDone) {
+                    hideThinking();
+                    hideStandby();
+                }
+                videoEl.removeEventListener('canplay', onCanPlay);
+            };
+            videoEl.addEventListener('canplay', onCanPlay);
+            // Fallback: 视频真正开始播放时也隐藏待机遮罩（解决部分浏览器 canplay 不触发的问题）
+            var onPlaying = function() {
+                state.standbyHideReady = true;
+                hideThinking();
+                hideStandby();
+                videoEl.removeEventListener('playing', onPlaying);
+            };
+            videoEl.addEventListener('playing', onPlaying);
+            // (removed canplaythrough handler — it fired before audio was buffered,
+            //  causing the standby overlay to hide while audio was still missing.
+            //  schedulePlay now handles the initial playback timing.)
+            try {
+                state.sourceBuffer = state.mediaSource.addSourceBuffer(mime);
+                state.sourceBuffer.mode = 'sequence';
+                state.sourceBuffer.addEventListener('updateend', function() {
+                    if (state.pendingBuffers.length > 0 && !state.sourceBuffer.updating) {
+                        var next = state.pendingBuffers.shift();
+                        try { state.sourceBuffer.appendBuffer(next); } catch(e) { console.error(e); }
+                    }
+                });
+                resolve(true);
+            } catch(e) { console.error(e); resolve(false); }
+        });
+    });
+}
+
+function appendBuffer(data) {
+    if (!state.sourceBuffer || state.aborted) return;
+    if (state.sourceBuffer.updating) {
+        state.pendingBuffers.push(data);
+        return;
+    }
+    try {
+        state.sourceBuffer.appendBuffer(data);
+        // 初始缓冲：首次写入开始计时，延迟播放让数据累积
+        if (!state.initialBufferDone && state.initReceived) {
+            if (!state.firstAppendTime) state.firstAppendTime = Date.now();
+            // 收到首个 media chunk 后认为数据流开始，调度播放
+            if (!state.initialPlayScheduled) {
+                state.initialPlayScheduled = true;
+                (function schedulePlay() {
+                    var vp = state.activeVideoPlayer;
+                    var elapsed = Date.now() - state.firstAppendTime;
+                    // 首次写入后立即尝试播放，不再等待固定时长
+                    if (vp && vp.paused) {
+                        var bufOk = (vp.buffered.length > 0 &&
+                            vp.buffered.end(vp.buffered.length - 1) > 0.08);
+                        // 缓冲不足且未超时则重试，超时后强制播放
+                        if (!bufOk && elapsed < 3000)
+                            setTimeout(schedulePlay, 50);
+                        else if (vp.paused) {
+                            state.initialBufferDone = true;
+                            if (!state.standbyHideReady) hideStandby();
+                            vp.play().then(function() {
+                                // play() 成功解析后也隐藏待机遮罩（兜底）
+                                if (!state.standbyHideReady) hideStandby();
+                            }).catch(function(e) {
+                                console.warn('自动播放失败', e);
+                            });
+                            // 超时兜底：如果 canplay/playing 事件未触发，强制隐藏待机
+                            setTimeout(function() {
+                                if (vp && !state.standbyHideReady && vp.readyState >= 2) {
+                                    hideStandby();
+                                }
+                            }, 4000);
+                        }
+                    } else if (!vp) {
+                        // 视频元素不可用，退出
+                    } else {
+                        // 视频已在播放（解码出帧触发），标记完成
+                        state.initialBufferDone = true;
+                        if (!state.standbyHideReady) hideStandby();
+                        hideThinking();
+                    }
+                })();
+            }
+        }
+    } catch(e) { console.error('appendBuffer 失败', e); }
+}
+
+function handleSSEEvent(event, mode) {
+    if (event.error) {
+        if (mode === 'onboarding') setStatus(onboardStatus, '错误: ' + event.error, 'error');
+        else setStatus(chatStatus, '错误: ' + event.error, 'error');
+        return;
+    }
+    if (event.type === 'init' || event.type === 'media') {
+        var dataUint8 = base64ToUint8(event.data);
+        if (event.type === 'init') {
+            state.initReceived = true;
+            appendBuffer(dataUint8);
+            // "正在思考"由 canplay 事件处理，视频解码完成才隐藏
+            // 只有视频已解码出帧才隐藏待机；否则等待 canplay 事件触发时隐藏
+            if (state.standbyHideReady) hideStandby();
+        } else if (event.type === 'media') {
+            if (!state.initReceived) {
+                state.pendingBuffers.push(dataUint8);
+                return;
+            }
+            appendBuffer(dataUint8);
+        }
+    } else if (event.type === 'complete') {
+        state.finalVideoPath = event.video_filename;
+        if (mode === 'onboarding') setStatus(onboardStatus, '视频生成完成', 'success');
+        else setStatus(chatStatus, '视频生成完成', 'success');
+        if (state.mediaSource && state.mediaSource.readyState === 'open') {
+            try { state.mediaSource.endOfStream(); } catch(e) {}
+        }
+        if (state.activeVideoPlayer) state.activeVideoPlayer.muted = false;
+        hideThinking();
+        // Wait for the video to finish playing before switching to standby.
+        // The stream push is done but the browser may still be playing buffered content.
+        (function waitForEnded() {
+            if (!state.activeVideoPlayer || state.activeVideoPlayer.ended ||
+                (state.activeVideoPlayer.currentTime >=
+                    state.activeVideoPlayer.duration - 0.3)) {
+                // Video already ended (or very close), show standby after a small grace.
+                if (state.activeVideoPlayer &&
+                    state.activeVideoPlayer.currentTime <
+                        state.activeVideoPlayer.duration - 0.3)
+                    setTimeout(function () { showStandby('等待对话'); }, 500);
+                else if (mode === 'chat')
+                    showStandby('等待对话');
+                return;
+            }
+            state.activeVideoPlayer.addEventListener('ended', function onEnded() {
+                state.activeVideoPlayer.removeEventListener('ended', onEnded);
+                if (mode === 'chat') showStandby('等待对话');
+            });
+        })();
+        // Enable record button after video completes (for onboarding)
+        if (mode === 'onboarding' && state.uploaded) {
+            // Record button is enabled by sendAudio's finally block
+            setStatus(onboardStatus, '数字人已提问，请录音回答', 'success');
+        }
+    } else if (event.type === 'onboarding_complete') {
+        if (mode === 'onboarding') {
+            showToast('身份特征完善完成！正在播放结束动画...');
+            // 等待当前视频播放完毕再切换到对话页面
+            var videoEl = document.getElementById('onboard-video');
+            function switchToChat() {
+                if (state.ws) state.ws.send(JSON.stringify({ type: 'check_status' }));
+            }
+            if (!videoEl || videoEl.ended || videoEl.currentTime >= videoEl.duration - 0.5) {
+                // 视频已经播完或接近结尾，直接切换
+                setTimeout(switchToChat, 500);
+            } else {
+                // 监听视频播放结束事件
+                videoEl.addEventListener('ended', function onVideoEnded() {
+                    videoEl.removeEventListener('ended', onVideoEnded);
+                    switchToChat();
+                });
+            }
+        }
+    } else if (event.type === 'onboarding_progress') {
+        if (mode === 'onboarding') {
+            state.missingFields = event.missing_fields || [];
+            updateProgress(state.missingFields);
+        }
+    }
+}
+
+// ──────────────────────────────────────────────
+// Audio sending (chat / onboarding)
+// ──────────────────────────────────────────────
+async function sendAudio(mode) {
+    var videoEl;
+    var statusEl;
+    var recordBtnEl;
+    var stopBtnEl;
+
+    if (mode === 'onboarding') {
+        videoEl = document.getElementById('onboard-video');
+        statusEl = onboardStatus;
+        recordBtnEl = onboardRecordBtn;
+        stopBtnEl = onboardStopBtn;
+    } else {
+        videoEl = document.getElementById('chat-video');
+        statusEl = chatStatus;
+        recordBtnEl = recordIconBtn;
+        stopBtnEl = stopIconBtn;
+    }
+
+    state.activeVideoPlayer = videoEl;
+    videoEl.muted = false;
+    var audioBlob = new Blob(state.audioChunks, { type: 'audio/webm;codecs=opus' });
+    setStatus(statusEl, '处理中...');
+    // 等待期间显示待机（空闲视频作为背景），状态栏显示"正在思考"
+    showStandby('');
+    showThinking();
+
+    var mseOk = await initMSE(videoEl);
+    if (!mseOk) {
+        setStatus(statusEl, '浏览器不支持视频流播放', 'error');
+        return;
+    }
+
+    var fd = new FormData();
+    fd.append('username', state.username);
+    fd.append('audio', audioBlob, 'recording.webm');
+
+    var endpoint = (mode === 'onboarding') ? '/chat/onboarding_chat' : '/chat/chat_streaming';
+    state.isProcessing = true;
+
+    var controller = new AbortController();
+    state.streamAbortController = controller;
+    try {
+        var resp = await fetch(API_BASE + endpoint, { method: 'POST', body: fd, signal: controller.signal });
+        if (!resp.ok) {
+            var errText = await resp.text();
+            setStatus(statusEl, '错误: ' + (errText || resp.statusText), 'error');
+            hideThinking();
+            if (state.idleVideoLoaded && mode === 'chat') {
+                showStandby('等待对话');
+            }
+            recordBtnEl.disabled = false;
+            recordBtnEl.classList.remove('hidden');
+            recordBtnEl.classList.add('idle');
+            recordBtnEl.classList.remove('active');
+            return;
+        }
+        setStatus(statusEl, '正在思考...');
+        var reader = resp.body.getReader();
+        var decoder = new TextDecoder();
+        var sseBuffer = '';
+        while (true) {
+            var result = await reader.read();
+            if (result.done) break;
+            sseBuffer += decoder.decode(result.value, { stream: true });
+            var parts = sseBuffer.split('\n\n');
+            sseBuffer = parts.pop();
+            for (var i = 0; i < parts.length; i++) {
+                var p = parts[i].trim();
+                if (!p) continue;
+                var lines = p.split('\n');
+                for (var j = 0; j < lines.length; j++) {
+                    var l = lines[j];
+                    if (l.startsWith('data: ')) {
+                        try { handleSSEEvent(JSON.parse(l.slice(6)), mode); } catch(e) {}
+                    }
+                }
+            }
+        }
+        if (sseBuffer.trim().startsWith('data: ')) {
+            try { handleSSEEvent(JSON.parse(sseBuffer.trim().slice(6)), mode); } catch(e) {}
+        }
+        if (!state.finalVideoPath) setStatus(statusEl, '处理结束');
+    } catch(e) {
+        if (e.name === 'AbortError') return;
+        setStatus(statusEl, '网络错误: ' + e.message, 'error');
+        hideThinking();
+        if (state.idleVideoLoaded && mode === 'chat') {
+            showStandby('等待对话');
+        }
+    } finally {
+        state.streamAbortController = null;
+        state.isProcessing = false;
+        // Re-enable record button
+        recordBtnEl.disabled = false;
+        recordBtnEl.classList.remove('hidden');
+        recordBtnEl.classList.add('idle');
+        recordBtnEl.classList.remove('active');
+    }
+}
+
+// ──────────────────────────────────────────────
+// Text chat (send text, skip ASR, get video response)
+// ──────────────────────────────────────────────
+async function sendText() {
+    var text = chatTextInput.value.trim();
+    if (!text) return;
+    if (state.isProcessing) return;
+
+    chatTextInput.value = '';
+    chatTextInput.disabled = true;
+    sendTextBtn.disabled = true;
+
+    var videoEl = document.getElementById('chat-video');
+    state.activeVideoPlayer = videoEl;
+    videoEl.muted = false;
+    setStatus(chatStatus, '处理中...');
+    showStandby('');
+    showThinking();
+
+    var mseOk = await initMSE(videoEl);
+    if (!mseOk) {
+        setStatus(chatStatus, '浏览器不支持视频流播放', 'error');
+        chatTextInput.disabled = false;
+        sendTextBtn.disabled = false;
+        return;
+    }
+
+    var fd = new FormData();
+    fd.append('username', state.username);
+    fd.append('text', text);
+
+    state.isProcessing = true;
+
+    var controller = new AbortController();
+    state.streamAbortController = controller;
+    try {
+        var resp = await fetch(API_BASE + '/chat/chat_streaming', { method: 'POST', body: fd, signal: controller.signal });
+        if (!resp.ok) {
+            var errText = await resp.text();
+            setStatus(chatStatus, '错误: ' + (errText || resp.statusText), 'error');
+            hideThinking();
+            if (state.idleVideoLoaded) showStandby('等待对话');
+            return;
+        }
+        setStatus(chatStatus, '正在思考...');
+        var reader = resp.body.getReader();
+        var decoder = new TextDecoder();
+        var sseBuffer = '';
+        while (true) {
+            var result = await reader.read();
+            if (result.done) break;
+            sseBuffer += decoder.decode(result.value, { stream: true });
+            var parts = sseBuffer.split('\n\n');
+            sseBuffer = parts.pop();
+            for (var i = 0; i < parts.length; i++) {
+                var p = parts[i].trim();
+                if (!p) continue;
+                var lines = p.split('\n');
+                for (var j = 0; j < lines.length; j++) {
+                    var l = lines[j];
+                    if (l.startsWith('data: ')) {
+                        try { handleSSEEvent(JSON.parse(l.slice(6)), 'chat'); } catch(e) {}
+                    }
+                }
+            }
+        }
+        if (sseBuffer.trim().startsWith('data: ')) {
+            try { handleSSEEvent(JSON.parse(sseBuffer.trim().slice(6)), 'chat'); } catch(e) {}
+        }
+        if (!state.finalVideoPath) setStatus(chatStatus, '处理结束');
+    } catch(e) {
+        if (e.name === 'AbortError') return;
+        setStatus(chatStatus, '网络错误: ' + e.message, 'error');
+        hideThinking();
+        if (state.idleVideoLoaded) showStandby('等待对话');
+    } finally {
+        state.streamAbortController = null;
+        state.isProcessing = false;
+        chatTextInput.disabled = false;
+        sendTextBtn.disabled = false;
+    }
+}
+
+sendTextBtn.addEventListener('click', function() { sendText(); });
+chatTextInput.addEventListener('keydown', function(e) {
+    if (e.key === 'Enter' && !chatTextInput.disabled) { sendText(); }
+});
+
+// ──────────────────────────────────────────────
+// Video replay
+// ──────────────────────────────────────────────
+replayIconBtn.addEventListener('click', function() {
+    if (!state.finalVideoPath) {
+        showToast('暂无完整视频');
+        return;
+    }
+    if (replayIconBtn.classList.contains('active')) {
+        // Stop replay
+        var videoEl = document.getElementById('chat-video');
+        videoEl.pause();
+        replayIconBtn.classList.remove('active');
+        replayIconBtn.classList.add('idle');
+        setStatus(chatStatus, '等待对话');
+        showStandby('等待对话');
+        return;
+    }
+    replayIconBtn.classList.remove('idle');
+    replayIconBtn.classList.add('active');
+    var videoEl = document.getElementById('chat-video');
+    videoEl.src = API_BASE + '/chat/video/' + state.username + '/' + state.finalVideoPath;
+    videoEl.muted = false;
+    hideStandby();
+    videoEl.play().catch(function(e){ console.error('回放失败', e); });
+    setStatus(chatStatus, '回放完整视频');
+    videoEl.addEventListener('ended', function onEnded() {
+        replayIconBtn.classList.remove('active');
+        replayIconBtn.classList.add('idle');
+        setStatus(chatStatus, '回放结束');
+        showStandby('等待对话');
+        videoEl.removeEventListener('ended', onEnded);
+    });
+});
+
+// ──────────────────────────────────────────────
+// Try to load user image from backend (for page refresh resilience)
+// ──────────────────────────────────────────────
+function tryLoadUserImage(username) {
+    fetch(API_BASE + '/chat/image/' + encodeURIComponent(username), { method: 'GET' })
+        .then(function(r) {
+            if (!r.ok) throw new Error('not found');
+            return r.blob();
+        })
+        .then(function(blob) {
+            state.userImageObjectUrl = URL.createObjectURL(blob);
+            updateStandbyPhoto();
+        })
+        .catch(function() {
+            // No image uploaded yet, keep default icon
+        });
+}
+
+if (usernameInput.value.trim()) {
+    tryLoadUserImage(usernameInput.value.trim());
+}
+
+// ──────────────────────────────────────────────
+// Try to load idle video for chat standby (loops as "listening/thinking" background)
+// ──────────────────────────────────────────────
+function tryLoadIdleVideo(username) {
+    if (state.idleVideoLoaded) {
+        // Already loaded, just ensure playing
+        if (idleVideo) {
+            idleVideo.classList.add('playing');
+            idleVideo.play().catch(function() {});
+        }
+        return;
+    }
+    fetch(API_BASE + '/chat/idle-video/' + encodeURIComponent(username), { method: 'GET' })
+        .then(function(r) {
+            if (!r.ok) throw new Error('not found');
+            return r.blob();
+        })
+        .then(function(blob) {
+            if (state.idleVideoLoaded) return; // already loaded by another call
+            var url = URL.createObjectURL(blob);
+            if (idleVideo) {
+                idleVideo.src = url;
+                state.idleVideoUrl = url;
+                state.idleVideoLoaded = true;
+                idleVideo.classList.add('playing');
+                idleVideo.play().catch(function() {});
+                // 空闲视频加载成功后，立即隐藏待机图片/占位符
+                var sb = document.getElementById('chat-standby');
+                if (sb) sb.classList.add('has-idle-video');
+            }
+        })
+        .catch(function() {
+            // No idle video available, use static photo fallback
+            state.idleVideoLoaded = false;
+        });
+}
+
+// ──────────────────────────────────────────────
+// Wizard Modal - 5-step character setup
+// ──────────────────────────────────────────────
+var wizardState = {
+    currentStep: 0,
+    totalSteps: 5,
+    data: { age: '', occupation: '', relationship: '', personality: '', accent: '' },
+    stepKeys: ['age', 'occupation', 'relationship', 'personality', 'accent'],
+};
+
+var wizardOptions = {
+    occupation: ['农民', '工人', '教师', '军人', '警察', '公务员', '医生', '护士', '学生', '企业员工', '老板', '私营业主', '无业人员', '自由职业者'],
+    relationship: ['丈夫', '妻子', '儿子', '女儿', '孙子', '孙女', '朋友', '父亲', '母亲', '哥哥', '姐姐', '弟弟', '妹妹'],
+    personality: ['豪爽大气', '温柔贤惠', '成熟稳重', '情绪稳定'],
+    accent: ['东北', '四川', '河南', '广东'],
+};
+
+var wizardStepTitles = {
+    age: '[年纪] 我今年多大啦？',
+    occupation: '[职业] 我的工作是什么？',
+    relationship: '[关系] 我是你的什么人？',
+    personality: '[性格] 你觉得我的性格怎么样？',
+    accent: '[口音] 我说话一般是什么口音？',
+};
+
+// DOM references for wizard
+var wizardOverlay = document.getElementById('wizard-overlay');
+var wizardSubtitle = document.getElementById('wizard-subtitle');
+var wizardStepsBar = document.getElementById('wizard-steps-bar');
+var wizardStepContent = document.getElementById('wizard-step-content');
+var wizardActions = document.getElementById('wizard-actions');
+var wizardBtnBack = document.getElementById('wizard-btn-back');
+var wizardBtnNext = document.getElementById('wizard-btn-next');
+
+wizardBtnBack.addEventListener('click', wizardBack);
+wizardBtnNext.addEventListener('click', wizardNext);
+
+function openWizard() {
+    // Pre-fill with existing data if any
+    if (state.missingFields && state.missingFields.length < 5) {
+        // Load existing character data from backend
+        fetch(API_BASE + '/chat/character/' + encodeURIComponent(state.username))
+            .then(function(r) { return r.json(); })
+            .then(function(char) {
+                wizardState.stepKeys.forEach(function(key) {
+                    if (char[key]) {
+                        wizardState.data[key] = char[key];
+                    }
+                });
+                // Skip completed steps
+                var firstMissing = state.missingFields[0] || 'age';
+                var idx = wizardState.stepKeys.indexOf(firstMissing);
+                if (idx > 0) wizardState.currentStep = idx - 1;
+                renderWizardStep();
+            })
+            .catch(function() {
+                wizardState.currentStep = 0;
+                renderWizardStep();
+            });
+    } else {
+        wizardState.currentStep = 0;
+        wizardState.data = { age: '', occupation: '', relationship: '', personality: '', accent: '' };
+        renderWizardStep();
+    }
+    wizardOverlay.classList.remove('hidden');
+}
+
+function closeWizard() {
+    wizardOverlay.classList.add('hidden');
+}
+
+function renderWizardStep() {
+    var step = wizardState.currentStep;
+    var key = wizardState.stepKeys[step];
+    var value = wizardState.data[key];
+
+    // Update subtitle
+    wizardSubtitle.textContent = '共 ' + wizardState.totalSteps + ' 步，正在第 ' + (step + 1) + ' 步';
+
+    // Update steps bar
+    wizardStepsBar.innerHTML = '';
+    for (var i = 0; i < wizardState.totalSteps; i++) {
+        var dot = document.createElement('div');
+        dot.className = 'wizard-step-dot';
+        if (i < step) dot.classList.add('done');
+        else if (i === step) dot.classList.add('active');
+        wizardStepsBar.appendChild(dot);
+    }
+
+    // Render step content
+    wizardStepContent.innerHTML = '';
+    if (key === 'age') {
+        // Slider for age
+        var ageValue = value ? parseInt(value) : 30;
+        wizardStepContent.innerHTML = '<div class="wizard-question">' + wizardStepTitles[key] + '</div>';
+        wizardStepContent.innerHTML += '<div class="slider-value" id="slider-value">' + ageValue + ' 岁</div>';
+        var slider = document.createElement('input');
+        slider.type = 'range';
+        slider.className = 'wizard-slider';
+        slider.min = '0';
+        slider.max = '100';
+        slider.value = ageValue;
+        slider.addEventListener('input', function() {
+            document.getElementById('slider-value').textContent = this.value + ' 岁';
+        });
+        wizardStepContent.appendChild(slider);
+    } else {
+        // Dropdown for other fields
+        wizardStepContent.innerHTML = '<div class="wizard-question">' + wizardStepTitles[key] + '</div>';
+        var select = document.createElement('select');
+        select.className = 'wizard-select';
+        var defaultOpt = document.createElement('option');
+        defaultOpt.value = '';
+        defaultOpt.textContent = '-- 请选择 --';
+        select.appendChild(defaultOpt);
+        var opts = wizardOptions[key];
+        for (var i = 0; i < opts.length; i++) {
+            var opt = document.createElement('option');
+            opt.value = opts[i];
+            opt.textContent = opts[i];
+            if (value === opts[i]) opt.selected = true;
+            select.appendChild(opt);
+        }
+        wizardStepContent.appendChild(select);
+    }
+
+    // Button states
+    wizardActions.classList.remove('hidden');
+    wizardBtnBack.disabled = (step === 0);
+    wizardBtnNext.textContent = (step === wizardState.totalSteps - 1) ? '完成' : '确认';
+}
+
+function wizardNext() {
+    var step = wizardState.currentStep;
+    var key = wizardState.stepKeys[step];
+
+    // Collect value
+    if (key === 'age') {
+        var slider = wizardStepContent.querySelector('.wizard-slider');
+        wizardState.data[key] = slider ? slider.value : '30';
+    } else {
+        var select = wizardStepContent.querySelector('.wizard-select');
+        if (select) {
+            if (!select.value) {
+                showToast('请选择一个选项');
+                return;
+            }
+            wizardState.data[key] = select.value;
+        }
+    }
+
+    // Last step → submit
+    if (step === wizardState.totalSteps - 1) {
+        wizardSubmit();
+        return;
+    }
+
+    wizardState.currentStep++;
+    renderWizardStep();
+}
+
+function wizardBack() {
+    if (wizardState.currentStep > 0) {
+        wizardState.currentStep--;
+        renderWizardStep();
+    }
+}
+
+function wizardSubmit() {
+    wizardBtnNext.disabled = true;
+    wizardBtnNext.textContent = '提交中...';
+
+    var payload = {};
+    payload.age = parseInt(wizardState.data.age);
+    payload.occupation = wizardState.data.occupation;
+    payload.relationship = wizardState.data.relationship;
+    payload.personality = wizardState.data.personality;
+    payload.accent = wizardState.data.accent;
+
+    var fd = new FormData();
+    fd.append('username', state.username);
+    fd.append('attrs', JSON.stringify(payload));
+
+    fetch(API_BASE + '/chat/save_character_attrs', { method: 'POST', body: fd })
+        .then(function(r) { return r.json(); })
+        .then(function(j) {
+            showCharacterDescription(j.character_description || '角色设定已完成');
+        })
+        .catch(function(e) {
+            showToast('保存失败: ' + e.message);
+            wizardBtnNext.disabled = false;
+            wizardBtnNext.textContent = '完成';
+        });
+}
+
+function showCharacterDescription(desc) {
+    wizardSubtitle.textContent = '设定完成！';
+    wizardStepsBar.innerHTML = '';
+    for (var i = 0; i < wizardState.totalSteps; i++) {
+        var dot = document.createElement('div');
+        dot.className = 'wizard-step-dot done';
+        wizardStepsBar.appendChild(dot);
+    }
+    wizardStepContent.className = 'wizard-description';
+    wizardStepContent.innerHTML =
+        '<div class="char-desc">' + desc + '</div>' +
+        '<p>人物设定已完成</p>';
+    wizardActions.innerHTML = '';
+    var startBtn = document.createElement('button');
+    startBtn.className = 'wizard-btn-start';
+    startBtn.textContent = '开始聊天';
+    startBtn.addEventListener('click', function() {
+        closeWizard();
+        showView('chat');
+        // Trigger status check to enter chat mode
+        if (state.ws) state.ws.send(JSON.stringify({ type: 'check_status' }));
+    });
+    wizardActions.appendChild(startBtn);
+    wizardActions.classList.remove('hidden');
+    // Reset wizardActions className (was changed to wizard-description)
+    wizardStepContent.className = 'wizard-description';
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,128 @@
+[build-system]
+requires = ["setuptools>=61", "setuptools-scm[toml]>=8"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ai-companion"
+version = "1.1.20260515"
+authors = [
+    { name = "赵宏波", email = "zhaohongbo@ruixin.health" }
+]
+maintainers = [
+    { name = "睿新健康科技研究院" }
+]
+description = "AI亲情陪护系统 - 基于大语言模型、语音合成和数字人技术的智能陪护系统"
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.10,<3.13"
+keywords = ["ai", "companion", "llm", "tts", "asr", "digital-person", "voxcpm"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Healthcare Industry",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Multimedia :: Sound/Audio :: Speech",
+    "Topic :: Multimedia :: Video",
+]
+dependencies = [
+    "fastapi>=0.100.0",
+    "uvicorn>=0.23.0",
+    "loguru>=0.7.0",
+    "openai>=1.0.0",
+    "requests>=2.28.0",
+    "flask>=2.3.0",
+    "python-multipart>=0.0.6",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0.0",
+    "pytest-asyncio>=0.21.0",
+    "black>=23.0.0",
+    "ruff>=0.1.0",
+    "mypy>=1.0.0",
+]
+server = [
+    "torch>=2.0.0",
+    "torchaudio>=2.0.0",
+    "transformers>=4.30.0",
+    "numpy>=1.24.0",
+    "librosa>=0.10.0",
+    "soundfile>=0.12.0",
+]
+client = [
+    "flask>=2.3.0",
+    "requests>=2.28.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/ruixin-health/ai-companion"
+Documentation = "https://github.com/ruixin-health/ai-companion#readme"
+Repository = "https://github.com/ruixin-health/ai-companion.git"
+Issues = "https://github.com/ruixin-health/ai-companion/issues"
+
+[project.scripts]
+ai-companion-server = "server.run_server:main"
+ai-companion-client = "client.ui:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["server*", "client*"]
+
+[tool.black]
+line-length = 120
+target-version = ['py310', 'py311', 'py312']
+include = '\.pyi?$'
+extend-exclude = '''
+/(
+  \.eggs
+  | \.git
+  | \.hg
+  | \.mypy_cache
+  | \.tox
+  | \.venv
+  | build
+  | dist
+  | dependency
+)/
+'''
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+extend-exclude = ["dependency", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "UP", "B", "C4"]
+ignore = ["E501"]
+
+[tool.mypy]
+python_version = "3.10"
+ignore_missing_imports = true
+no_implicit_optional = false
+warn_unused_ignores = true
+exclude = "^(tests/|dependency/)"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_functions = ["test_*"]
+asyncio_mode = "auto"
+
+[tool.coverage.run]
+source = ["server", "client"]
+omit = ["*/tests/*", "*/dependency/*"]
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "def __repr__",
+    "raise NotImplementedError",
+    "if __name__ == .__main__.:",
+]

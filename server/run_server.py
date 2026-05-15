@@ -96,6 +96,9 @@ import datetime
 import json
 import base64
 import asyncio
+import subprocess
+import time
+import httpx
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
@@ -156,12 +159,56 @@ async def lifespan(app: FastAPI):
     应用生命周期管理器
 
     功能说明：
-        在应用启动时执行初始化操作，加载数字人模型并预热。
+        在应用启动时执行初始化操作，依次启动TTS服务、加载数字人模型并预热。
     """
     logger.info("===== 应用启动：AI亲情陪护系统服务端 =====")
     logger.info(f"===== 应用版本：v{__version__}  =====")
     logger.info("按 Ctrl+C 退出服务器")
 
+    # 1. 启动 TTS 服务 (api-nanovllm-voxcpm)
+    logger.info("正在启动TTS服务...")
+    tts_module_path = Path(__file__).resolve().parent / "modules" / "api-nanovllm-voxcpm.py"
+    tts_host = os.environ.get("TTS_HOST", "0.0.0.0")
+    tts_port = int(os.environ.get("TTS_PORT", "8003"))
+
+    tts_process = subprocess.Popen(
+        [
+            sys.executable,
+            str(tts_module_path),
+        ],
+        env={
+            **os.environ,
+            "TTS_HOST": tts_host,
+            "TTS_PORT": str(tts_port),
+        },
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+
+    # 等待TTS服务就绪（通过health接口检查）
+    tts_url = f"http://{tts_host}:{tts_port}/health"
+    max_wait_seconds = 60
+    start_time = time.time()
+    tts_ready = False
+
+    async with httpx.AsyncClient() as client:
+        while time.time() - start_time < max_wait_seconds:
+            try:
+                response = await client.get(tts_url, timeout=2.0)
+                if response.status_code == 200 and response.json().get("model_loaded"):
+                    tts_ready = True
+                    logger.info(f"TTS服务已就绪 (端口 {tts_port})")
+                    break
+            except (httpx.ConnectError, httpx.TimeoutException):
+                pass
+            await asyncio.sleep(1.0)
+
+    if not tts_ready:
+        logger.error(f"TTS服务启动超时 ({max_wait_seconds}秒)")
+        tts_process.terminate()
+        raise RuntimeError("TTS服务启动失败")
+
+    # 2. 加载数字人模型
     logger.info("正在加载数字人模型...")
     try:
         load_digital_person_model()
@@ -170,8 +217,19 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.error(f"数字人模型加载失败: {e}")
         logger.warning("数字人功能将不可用")
+        # 关闭TTS服务
+        tts_process.terminate()
 
     yield
+
+    # 3. 关闭所有服务
+    logger.info("正在关闭TTS服务...")
+    tts_process.terminate()
+    try:
+        tts_process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        tts_process.kill()
+    logger.info("TTS服务已关闭")
 
     logger.info("正在关闭数字人模型...")
     shutdown_executor()

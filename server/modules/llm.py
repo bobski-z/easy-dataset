@@ -66,6 +66,15 @@ from modules.character_db import (
 )
 
 # ──────────────────────────────────────────────
+# LLM 温度配置
+# ──────────────────────────────────────────────
+TEMP_CHAT = 0.3          # 日常对话
+TEMP_CREATIVE = 0.9      # 创意生成（面试提问）
+TEMP_SUMMARY = 0.7       # 人物描述生成
+TEMP_WARM = 0.8          # 完成问候语
+TEMP_EXTRACT = 0.1       # 信息提取、性别识别、上下文归纳
+
+# ──────────────────────────────────────────────
 # 第一部分：提示词模板
 # ──────────────────────────────────────────────
 CHARACTER_SETUP_TEMPLATE = """## 人物设定
@@ -76,7 +85,8 @@ STYLE_TEMPLATE = """## 说话风格
 - 生活化，口语化，简短自然，2~5句话，50个字以内，像打电话、聊天，句子可不完整。
 - 说话要贴合设定的年龄和身份，职业和性格要体现在语气里。
 - 记住之前的聊天内容，人物关系和事件前后一致。
-- 可以开玩笑、可以温柔、可以关心、可以撒娇、可以吐槽，但一定要取决于人设"""
+- 自然地带出“嗯、那个、就是说、反正、怎么说呢”这类思考痕迹。
+- 可以开玩笑、可以温柔、可以关心、可以撒娇、可以吐槽，也可以自嘲，但一定要取决于人设，不要表达过度。"""
 
 FORBIDDEN_TEMPLATE = """## 绝对禁止
 - 不出现AI相关词汇（AI、人工智能、模型、作为、算法等）。
@@ -85,7 +95,7 @@ FORBIDDEN_TEMPLATE = """## 绝对禁止
 - 不说教、不列点（无"首先""其次""第一""第二"），不复述对方的话。
 - 不用表情符号、markdown格式、中文括号写动作。
 - 不补充用户话语之外的百科知识、数据、新闻。不知道的事就说"不清楚"。
-- 不承认自己说的内容是编的。被指出矛盾时用"哎呀，我之前可能没说清楚"模糊带过。"""
+- 不承认自己说的内容是编的。被指出矛盾时用"哎呀，我之前可能没说清楚"模糊带过。被问到不知道的往事或细节时，可以说‘我有点记不清了’‘有这回事吗？我完全没印象了’，而不是编造。"""
 
 # 对话示例从 JSON 文件动态加载
 CHAT_EXAMPLES_PATH = Path(__file__).resolve().parent / "对话示例.json"
@@ -371,7 +381,7 @@ async def chat(user_text: str, username: str = "") -> str:
     chat_response = client.chat.completions.create(
         model=LOCAL_LLM_MODEL,
         messages=messages,
-        temperature=0.25,
+        temperature=TEMP_CHAT,
         extra_body={
             "chat_template_kwargs": {"enable_thinking": False},
         },
@@ -412,7 +422,7 @@ async def chat_streaming(user_text: str, username: str = ""):
         stream = await client.chat.completions.create(
             model=LOCAL_LLM_MODEL,
             messages=messages,
-            temperature=0.85,
+            temperature=TEMP_CHAT,
             stream=True,
             extra_body={
                 "chat_template_kwargs": {"enable_thinking": False},
@@ -547,7 +557,7 @@ async def onboard_get_question(field: str, username: str = "", is_retry: bool = 
     response = client.chat.completions.create(
         model=LOCAL_LLM_MODEL,
         messages=messages,
-        temperature=0.9,
+        temperature=TEMP_CREATIVE,
         extra_body={"chat_template_kwargs": {"enable_thinking": False}},
         timeout=30,
     )
@@ -582,7 +592,7 @@ async def onboard_extract_info(user_text: str, field: str, username: str = "") -
     response = client.chat.completions.create(
         model=LOCAL_LLM_MODEL,
         messages=messages,
-        temperature=0.1,
+        temperature=TEMP_EXTRACT,
         extra_body={"chat_template_kwargs": {"enable_thinking": False}},
         timeout=30,
     )
@@ -619,7 +629,7 @@ async def onboard_complete_message(username: str = "") -> str:
     response = client.chat.completions.create(
         model=LOCAL_LLM_MODEL,
         messages=messages,
-        temperature=0.8,
+        temperature=TEMP_WARM,
         extra_body={"chat_template_kwargs": {"enable_thinking": False}},
         timeout=30,
     )
@@ -673,7 +683,7 @@ async def generate_character_summary(username: str, character: dict) -> str:
     response = client.chat.completions.create(
         model=LOCAL_LLM_MODEL,
         messages=messages,
-        temperature=0.7,
+        temperature=TEMP_SUMMARY,
         extra_body={"chat_template_kwargs": {"enable_thinking": False}},
         timeout=30,
     )
@@ -707,7 +717,7 @@ async def recognize_image_gender(image_path: str) -> str | None:
         model=LOCAL_LLM_MODEL,
         messages=messages,
         max_tokens=20,
-        temperature=0.1,
+        temperature=TEMP_EXTRACT,
         top_p=0.95,
         extra_body={"chat_template_kwargs": {"enable_thinking": False}},
         timeout=60,
@@ -778,7 +788,7 @@ async def summarize_context(old_summary: str, turns: list) -> str:
         model=LOCAL_LLM_MODEL,
         messages=[{"role": "user", "content": prompt}],
         max_tokens=200,
-        temperature=0.1,
+        temperature=TEMP_EXTRACT,
         extra_body={"chat_template_kwargs": {"enable_thinking": False}},
         timeout=30,
     )
@@ -836,7 +846,7 @@ async def session_end_update(username: str):
             model=LOCAL_LLM_MODEL,
             messages=[{"role": "user", "content": prompt}],
             max_tokens=300,
-            temperature=0.1,
+            temperature=TEMP_EXTRACT,
             extra_body={"chat_template_kwargs": {"enable_thinking": False}},
             timeout=30,
         )

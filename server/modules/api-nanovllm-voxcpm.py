@@ -86,7 +86,7 @@ class TTSRequest(BaseModel):
 
 PRIMARY_PUNCT = re.compile(r'([。！？；.!?;]+)')
 SECONDARY_PUNCT = re.compile(r'([，,、]+)')
-MAX_SENTENCE_LENGTH = 30   # 超过此长度才在逗号处做二级拆分
+MAX_SENTENCE_LENGTH = 20   # 超过此长度才在逗号处做二级拆分
 MIN_SENTENCE_LENGTH = 10   # 合并后每句的最小字符数
 
 def split_text(text: str) -> List[str]:
@@ -146,11 +146,12 @@ def split_text(text: str) -> List[str]:
 # ---------- 全局组件 ----------
 server_pool = None
 latent_cache: Dict[str, Dict[str, bytes]] = {}
+MODEL_SAMPLE_RATE: int = 0
 
 # ---------- 生命周期 ----------
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global server_pool
+    global server_pool, MODEL_SAMPLE_RATE
     from nanovllm_voxcpm import VoxCPM
 
     logger.info(f"加载模型: {MODEL_PATH}")
@@ -160,7 +161,7 @@ async def lifespan(app: FastAPI):
         max_num_seqs=16,              # 建议根据GPU显存提高并发数，才能真正并行
         gpu_memory_utilization=0.2,   # 这组参数设置，实际占用显存 14GB 
         max_model_len=1024,
-        inference_timesteps=5
+        inference_timesteps=10
     )
     await server_pool.wait_for_ready()
     logger.info("模型就绪，开始预热...")
@@ -169,6 +170,7 @@ async def lifespan(app: FastAPI):
         model_info = await server_pool.get_model_info()
         feat_dim = model_info["feat_dim"]
         sample_rate = model_info["sample_rate"]
+        MODEL_SAMPLE_RATE = sample_rate
         silence = np.zeros(int(1 * sample_rate), dtype=np.float32)
         buf = io.BytesIO()
         sf.write(buf, silence, sample_rate, format="wav")
@@ -178,7 +180,7 @@ async def lifespan(app: FastAPI):
             target_text="预热",
             ref_audio_latents=ref_lat,
             cfg_value=2.0,
-            max_generate_length=10,
+            max_generate_length=100,
         ):
             pass
         logger.info("预热完成")
@@ -190,7 +192,7 @@ async def lifespan(app: FastAPI):
     latent_cache.clear()
     server_pool = None
 
-app = FastAPI(title="VoxCPM2 Streaming TTS", version="1.0.20260430", lifespan=lifespan)
+app = FastAPI(title="VoxCPM2 Streaming TTS", version=__version__, lifespan=lifespan)
 
 # ---------- 工具函数 ----------
 async def _get_or_create_cache(username: str, ref_path: str, prompt_text: Optional[str]) -> dict:
@@ -206,9 +208,7 @@ async def _get_or_create_cache(username: str, ref_path: str, prompt_text: Option
         wav_bytes = f.read()
 
     ref_lat = await server_pool.encode_latents(wav_bytes, "wav")
-    prompt_lat = None
-    if prompt_text is not None:
-        prompt_lat = await server_pool.encode_latents(wav_bytes, "wav")
+    prompt_lat = ref_lat if prompt_text is not None else None
 
     cache_entry = {"ref": ref_lat, "prompt": prompt_lat}
     latent_cache[username] = cache_entry
@@ -288,8 +288,7 @@ async def tts(request: TTSRequest, raw_request: Request):
         request.prompt_text_content,
     )
 
-    model_info = await server_pool.get_model_info()
-    model_sr = model_info["sample_rate"]
+    model_sr = MODEL_SAMPLE_RATE
 
     # 3. 准备共享的生成参数（不含具体句子文本）
     gen_params = {

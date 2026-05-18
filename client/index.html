@@ -91,12 +91,13 @@
         .standby-overlay.visible { opacity: 1; }
         .idle-video {
             position: absolute; top: 0; left: 0; width: 100%; height: 100%;
-            object-fit: cover; display: none;
+            object-fit: cover; z-index: 1;
         }
         .idle-video.playing { display: block; }
-        /* 待机视频播放时，隐藏待机图片和图标 */
-        .standby-overlay.has-idle-video .standby-photo,
-        .standby-overlay.has-idle-video .standby-no-photo { display: none; }
+        #chat-video, #onboard-video {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            z-index: 2;
+        }
         .standby-overlay.visible { opacity: 1; }
         .standby-photo {
             width: 140px; height: 140px; border-radius: 50%; object-fit: cover;
@@ -272,11 +273,7 @@
     <div id="chat-view" class="hidden">
         <div class="video-wrapper">
             <video id="chat-video" playsinline autoplay></video>
-            <div id="chat-standby" class="standby-overlay visible">
-                <video id="idle-video" class="idle-video" loop muted playsinline></video>
-                <div class="standby-no-photo">👤</div>
-                <div class="standby-text">等待对话</div>
-            </div>
+            <video id="idle-video" class="idle-video" loop muted playsinline></video>
         </div>
 
         <div class="card">
@@ -380,7 +377,6 @@ var fieldTags = document.getElementById('field-tags');
 var onboardStatus = document.getElementById('onboard-status');
 var chatStatus = document.getElementById('chat-status');
 var onboardStandby = document.getElementById('onboard-standby');
-var chatStandby = document.getElementById('chat-standby');
 var idleVideo = document.getElementById('idle-video');
 
 // Field labels for display
@@ -415,7 +411,8 @@ function setStatus(el, text, type) {
 // Standby overlay helpers
 // ──────────────────────────────────────────────
 function getActiveStandby() {
-    return state.currentView === 'onboarding' ? onboardStandby : chatStandby;
+    // Chat view uses idle-video as background, no standby overlay needed
+    return state.currentView === 'onboarding' ? onboardStandby : null;
 }
 
 function showStandby(text) {
@@ -424,24 +421,12 @@ function showStandby(text) {
     var textEl = overlay.querySelector('.standby-text');
     if (textEl && text) textEl.textContent = text;
     overlay.classList.add('visible');
-    // 如果有空闲视频，确保它在播放（作为待机背景），并标记 overlay 以隐藏图片
-    if (state.idleVideoLoaded && idleVideo) {
-        idleVideo.classList.add('playing');
-        idleVideo.play().catch(function() {});
-        overlay.classList.add('has-idle-video');
-    }
 }
 
 function hideStandby() {
     var overlay = getActiveStandby();
     if (overlay) {
         overlay.classList.remove('visible');
-        overlay.classList.remove('has-idle-video');
-    }
-    // 停止空闲视频播放
-    if (idleVideo) {
-        idleVideo.classList.remove('playing');
-        idleVideo.pause();
     }
 }
 
@@ -595,16 +580,13 @@ connectBtn.addEventListener('click', function() {
         chatView.classList.add('hidden');
         // 重置待机动画
         onboardStandby.classList.add('visible');
-        chatStandby.classList.add('visible');
         // 禁用文字输入
         chatTextInput.disabled = true;
         sendTextBtn.disabled = true;
-        // 停止空闲视频
-        if (idleVideo) {
-            idleVideo.pause();
-            idleVideo.classList.remove('playing');
-            if (state.idleVideoUrl) { URL.revokeObjectURL(state.idleVideoUrl); state.idleVideoUrl = ''; }
-            state.idleVideoLoaded = false;
+        // 清理空闲视频 URL
+        if (idleVideo && state.idleVideoUrl) {
+            URL.revokeObjectURL(state.idleVideoUrl);
+            state.idleVideoUrl = '';
         }
         showToast('连接已断开');
     };
@@ -918,7 +900,7 @@ function appendBuffer(data) {
                     // 首次写入后立即尝试播放，不再等待固定时长
                     if (vp && vp.paused) {
                         var bufOk = (vp.buffered.length > 0 &&
-                            vp.buffered.end(vp.buffered.length - 1) > 0.08);
+                            vp.buffered.end(vp.buffered.length - 1) > 0.03);
                         // 缓冲不足且未超时则重试，超时后强制播放
                         if (!bufOk && elapsed < 3000)
                             setTimeout(schedulePlay, 50);
@@ -963,9 +945,9 @@ function handleSSEEvent(event, mode) {
         if (event.type === 'init') {
             state.initReceived = true;
             appendBuffer(dataUint8);
-            // "正在思考"由 canplay 事件处理，视频解码完成才隐藏
-            // 只有视频已解码出帧才隐藏待机；否则等待 canplay 事件触发时隐藏
-            if (state.standbyHideReady) hideStandby();
+            // 收到首个视频数据后立即隐藏"正在思考"状态
+            // idle-video 会在底层继续播放，无需显式隐藏待机
+            hideThinking();
         } else if (event.type === 'media') {
             if (!state.initReceived) {
                 state.pendingBuffers.push(dataUint8);
@@ -1308,9 +1290,6 @@ function tryLoadIdleVideo(username) {
                 state.idleVideoLoaded = true;
                 idleVideo.classList.add('playing');
                 idleVideo.play().catch(function() {});
-                // 空闲视频加载成功后，立即隐藏待机图片/占位符
-                var sb = document.getElementById('chat-standby');
-                if (sb) sb.classList.add('has-idle-video');
             }
         })
         .catch(function() {

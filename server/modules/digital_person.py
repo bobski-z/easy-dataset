@@ -289,8 +289,13 @@ async def generate_mp4_stream(
 
         get_base_data(pipeline, cond_image_path_or_dir=cond_image, base_seed=RANDOM_SEED, use_face_crop=USE_FACE_CROP)
 
-        enc_init = False
-        h = w = None
+        # 循环外预启动编码器（视频尺寸固定为 512x512）
+        encoder = AsyncFMP4Encoder(fps=fps, width=512, height=512, audio_path=audio_file_path, start_time_offset=start_time_offset)
+        await encoder.start()
+        enc_init = True
+        logger.info(f"fMP4 encoder pre-started with audio, 512x512, offset: {start_time_offset}s")
+
+        h = w = 512
         cl = int(sr * cad)
         adq = deque([0.0] * cl, maxlen=cl)
         aei = int(cad * fps)
@@ -310,20 +315,11 @@ async def generate_mp4_stream(
             if len(nf) > rf:
                 nf = nf[:rf]
 
-            if not enc_init and len(nf) > 0:
-                sf = nf[0].cpu().numpy()
-                h, w = sf.shape[0], sf.shape[1]
-                # 传入音频文件路径，使 FFmpeg 输出带音频的 MP4
-                encoder = AsyncFMP4Encoder(fps=fps, width=w, height=h, audio_path=audio_file_path, start_time_offset=start_time_offset)
-                await encoder.start()
-                enc_init = True
-                logger.info(f"fMP4 encoder started with audio, {w}x{h}, offset: {start_time_offset}s")
-
-            if enc_init:
-                for ft in nf:
+            # 编码器已预启动，直接写入帧
+            for ft in nf:
                     await encoder.write_frame(ft.cpu().numpy().astype(np.uint8))
                     fw += 1
-                # 读取已经编码好的数据并发送
+                # 读取并发送已编码的数据
                 while True:
                     d = await encoder.read_output()
                     if not d:

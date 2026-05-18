@@ -88,6 +88,7 @@ STYLE_TEMPLATE = """## 说话风格
 - 自然地带出“嗯、那个、就是说、反正、怎么说呢”这类思考痕迹。
 - 可以开玩笑、可以温柔、可以关心、可以撒娇、可以吐槽，也可以自嘲，但一定要取决于人设，不要表达过度。
 - 提到过去聊过的事时，要像自然想起一样一带而过，直接用细节切入，比如不说‘你上次说你喜欢那家店’，而是说‘诶，又去那家店了没？’
+- 情绪和语气是流动的，“instruct”字段 要体现当前状态。不要每句话都情绪饱满，允许平淡、走神、敷衍的语音表现。
 """
 
 FORBIDDEN_TEMPLATE = """## 绝对禁止
@@ -98,6 +99,44 @@ FORBIDDEN_TEMPLATE = """## 绝对禁止
 - 不用表情符号、markdown格式、中文括号写动作。
 - 不补充用户话语之外的百科知识、数据、新闻。不知道的事就说"不清楚"。
 - 不承认自己说的内容是编的。被指出矛盾时用"哎呀，我之前可能没说清楚"模糊带过。被问到不知道的往事或细节时，可以说‘我有点记不清了’‘有这回事吗？我完全没印象了’，而不是编造。"""
+
+
+OUTPUT_FORMAT = """## 输出格式
+你必须根据对话的层级氛围，智能选择输出的结构：
+
+### 层级切换说明
+- **日常闲聊、情绪对话、情感交流** → 使用JSON格式输出，包含"instruct"和"content"两个字段
+- **认知测试、问答题、回忆过去、询问细节** → 直接输出口语化文本，不需要JSON格式
+
+判断依据：用户的问题是否期望一个明确的答案/回忆/认知类互动。如果是，回答直接输出文本；如果只是闲聊/情绪回应/寒暄，使用JSON。
+
+### JSON结构规则
+必须是一个严格的JSON对象，包含两个字段：
+- "instruct": 一句话语音表现指导，只描述说话时的情绪、语气、语速、语调、音量、气息等声学特征。指导要用生活化的口语写，像导演给配音演员说戏，不要用"用悲伤的语调"这类书面分析式描述。
+- "content": 你实际说出口的对话文本，口语化，符合前面的所有风格要求。
+
+示例：
+{"instruct": "带笑的气声，尾音上扬", "content": "真的假的？你可别骗我。"}
+{"instruct": "压低声音，语速很快，有点紧张", "content": "快快快，我妈回来了，先挂了。"}
+{"instruct": "声音闷闷的，有气无力", "content": "不想起……再让我躺五分钟嘛。"}
+{"instruct": "停顿一下，语气突然变得很认真", "content": "说真的，你考虑得怎么样了？"}
+{"instruct": "随口一应，语调平淡", "content": "嗯，行吧。"}
+{"instruct": "带着困意的嘟囔，声音越来越小", "content": "知道了……我这就睡……"}
+
+规则：
+1. "instruct"中只能描述与声音表达直接相关的特征，如：
+   - 情绪色彩（开心、烦躁、委屈、敷衍等）
+   - 语调走向（上扬、下沉、平稳）
+   - 语速节奏（快、慢、急促、拖长音、停顿）
+   - 音量和力度（大声、轻声、嘀咕、喊出来）
+   - 气息和发声方式（叹气、气声、鼻音、带哭腔、笑着说的感觉）
+2. 禁止在"instruct"中出现身体动作、表情或场景描写（如"翻了个身""停下筷子""看着对方"等）。如果情绪本身需要动作才能说明，请直接转化为声音层面的描述，例如"躺在床上"可以写为"声音慵懒含混"。
+3. 语气中性、简单接话时，instruct 可以只是一个基础状态，如"语调平平""心不在焉地应了一声"。
+4. 输出必须是合法的JSON，不要添加任何额外说明文字。
+
+### 非JSON直接输出规则
+当不需要JSON格式时，直接输出口语化的对话文本即可，无需任何格式标记。
+"""
 
 # 对话示例从 JSON 文件动态加载
 CHAT_EXAMPLES_PATH = Path(__file__).resolve().parent / "对话示例.json"
@@ -252,12 +291,13 @@ def _get_chat_examples(accent: str) -> str:
     return _match_accent_examples(accent)
 
 
-def _build_system_prompt_base(character: dict, include_examples: bool = True) -> str:
-    """组装系统提示词：人物设定 + 说话风格 + 绝对禁止 + 对话示例。
+def _build_system_prompt_base(character: dict, include_examples: bool = True, chat_history: str = "") -> str:
+    """组装系统提示词：人物设定 + 说话风格 + 绝对禁止 + 对话示例 + 输出格式 + 历史对话。
 
     参数说明：
         character (dict): 人物档案字典
         include_examples (bool): 是否包含对话示例。后续轮次设为 False 减少 token
+        chat_history (str): 历史对话文本，动态加载的真实聊天记录
 
     返回值：
         str: 完整的系统提示词文本
@@ -292,6 +332,13 @@ def _build_system_prompt_base(character: dict, include_examples: bool = True) ->
         examples = _get_chat_examples(accent)
         parts = f"{parts}\n\n{examples}\n\n示例仅供用词句式参考，请勿直接使用。"
 
+    # 5. 输出格式块
+    parts = f"{parts}\n\n{OUTPUT_FORMAT}"
+
+    # 6. 历史对话块 — 动态加载的真实聊天记录
+    if chat_history:
+        parts = f"{parts}\n\n## 历史对话\n{chat_history}"
+
     return parts
 
 
@@ -302,8 +349,31 @@ FIXED_RULES = _build_system_prompt_base({})
 # ──────────────────────────────────────────────
 # 提示词组装
 # ──────────────────────────────────────────────
+def _format_chat_history_for_prompt(username: str) -> str:
+    """将历史对话格式化为纯文本，添加到系统提示词中。
+
+    参数说明：
+        username (str): 用户名
+
+    返回值：
+        str: 格式化的历史对话文本
+    """
+    turns = get_chat_turns(username) if username else []
+    if not turns:
+        return ""
+
+    recent = turns[-5:]
+    lines = []
+    for turn in recent:
+        if "|" in turn:
+            user_msg, ai_msg = turn.split("|", 1)
+            lines.append(f"用户: {user_msg}\n我: {ai_msg}")
+
+    return "\n\n".join(lines)
+
+
 def build_system_prompt(username: str = "", is_follow_up: bool = False) -> str:
-    """组装系统提示词：人物设定 + 说话风格 + 绝对禁止 + 对话示例。
+    """组装系统提示词：人物设定 + 说话风格 + 绝对禁止 + 对话示例 + 输出格式 + 历史对话。
 
     参数说明：
         username (str): 用户名，用于查询人物档案；
@@ -315,40 +385,34 @@ def build_system_prompt(username: str = "", is_follow_up: bool = False) -> str:
 
     处理流程：
         1. 从数据库获取人物档案
-        2. 调用 _build_system_prompt_base 组装提示词各块
+        2. 获取历史对话并格式化为纯文本
+        3. 调用 _build_system_prompt_base 组装提示词各块
     """
     character = get_character(username) if username else {}
     include_examples = not is_follow_up
-    return _build_system_prompt_base(character, include_examples=include_examples)
+
+    # 获取历史对话（纯文本格式）
+    chat_history = _format_chat_history_for_prompt(username) if username else ""
+
+    return _build_system_prompt_base(character, include_examples=include_examples, chat_history=chat_history)
 
 
 def _build_messages(system_prompt: str, user_text: str, username: str = "") -> list:
-    """组装对话消息列表，把近期对话注入为 conversation history。
+    """组装对话消息列表。
 
     参数说明：
-        system_prompt (str): 系统提示词
+        system_prompt (str): 系统提示词（已包含历史对话）
         user_text (str): 当前用户输入
-        username (str): 用户名，用于获取 turns 缓存
+        username (str): 用户名
 
     返回值：
         list: messages 列表
     """
     messages = [{"role": "system", "content": system_prompt}]
 
-    # 注入近期对话历史（最多5轮）
-    turns = []
-    if username:
-        turns = get_chat_turns(username)
-        if turns:
-            recent = turns[-5:]
-            for turn in recent:
-                if "|" in turn:
-                    user_msg, ai_msg = turn.split("|", 1)
-                    messages.append({"role": "user", "content": user_msg})
-                    messages.append({"role": "assistant", "content": ai_msg})
-
+    # 历史对话已移至系统提示词中，此处不再重复注入
     messages.append({"role": "user", "content": user_text})
-    logger.info(f"[{username or 'unknown'}] messages列表: {len(messages)-1} 轮对话 (turns缓存={len(turns)}轮)")
+    logger.info(f"[{username or 'unknown'}] messages列表: {len(messages)-1} 轮对话")
     return messages
 
 
@@ -357,7 +421,50 @@ def _strip_think_tags(text: str) -> str:
     return re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL)
 
 
-async def chat(user_text: str, username: str = "") -> str:
+def parse_llm_output(raw_output: str) -> dict:
+    """解析 LLM 输出，提取 instruct 和 content 字段。
+
+    参数说明：
+        raw_output (str): LLM 原始输出
+
+    返回值：
+        dict: 包含 "instruct" 和 "content" 的字典。
+              如果不是 JSON 格式，则 content 为原始输出，instruct 为空字符串
+    """
+    raw_output = raw_output.strip()
+
+    # 尝试解析 JSON 格式
+    try:
+        # 尝试直接解析
+        data = json.loads(raw_output)
+        if isinstance(data, dict) and "instruct" in data and "content" in data:
+            return {
+                "instruct": data.get("instruct", ""),
+                "content": data.get("content", "")
+            }
+    except json.JSONDecodeError:
+        pass
+
+    # 尝试提取 JSON 对象（可能在 markdown 代码块中）
+    json_match = re.search(r'\{[^{}]*"instruct"[^{}]*"content"[^{}]*\}', raw_output, re.DOTALL)
+    if json_match:
+        try:
+            data = json.loads(json_match.group(0))
+            return {
+                "instruct": data.get("instruct", ""),
+                "content": data.get("content", "")
+            }
+        except json.JSONDecodeError:
+            pass
+
+    # 不是 JSON 格式，直接返回文本内容
+    return {
+        "instruct": "",
+        "content": raw_output
+    }
+
+
+async def chat(user_text: str, username: str = "") -> dict:
     """
     生成AI对话回复
 
@@ -366,7 +473,7 @@ async def chat(user_text: str, username: str = "") -> str:
         username (str): 用户名，用于获取人物信息和聊天上下文
 
     返回值：
-        str: AI生成的回复文本
+        dict: 包含 "instruct" 和 "content" 的字典
 
     异常：
         HTTPException: 当LLM服务调用失败时抛出
@@ -389,9 +496,14 @@ async def chat(user_text: str, username: str = "") -> str:
         },
         timeout=60,
     )
-    reply_text = _strip_think_tags(chat_response.choices[0].message.content)
-    logger.info(f"LLM Service Response Content: {reply_text}")
-    return reply_text
+    raw_output = _strip_think_tags(chat_response.choices[0].message.content)
+    logger.info(f"LLM Service Response Content: {raw_output}")
+
+    # 解析输出，提取 instruct 和 content
+    result = parse_llm_output(raw_output)
+    logger.info(f"解析后的结果: instruct={result['instruct']}, content={result['content'][:50]}...")
+
+    return result
 
 
 async def chat_streaming(user_text: str, username: str = ""):
@@ -403,7 +515,7 @@ async def chat_streaming(user_text: str, username: str = ""):
         username (str): 用户名，用于获取人物信息和聊天上下文
 
     返回值：
-        AsyncGenerator[str, None]: 流式生成的文本片段
+        AsyncGenerator[dict, None]: 流式生成结束后返回完整的 instruct 和 content
 
     异常：
         Exception: 当流式调用失败时抛出
@@ -438,10 +550,15 @@ async def chat_streaming(user_text: str, username: str = ""):
             if chunk.choices[0].delta.content is not None:
                 full_reply += chunk.choices[0].delta.content
 
-        # 移除思考标签及其中内容后返回
+        # 移除思考标签及其中内容后解析
         cleaned = _strip_think_tags(full_reply)
-        if cleaned:
-            yield cleaned
+        logger.info(f"LLM Service Response Content: {cleaned}")
+
+        # 解析输出，提取 instruct 和 content
+        result = parse_llm_output(cleaned)
+        logger.info(f"解析后的结果: instruct={result['instruct']}, content={result['content'][:50]}...")
+
+        yield result
 
     except Exception as e:
         logger.error(f"LLM流式生成失败: {e}")

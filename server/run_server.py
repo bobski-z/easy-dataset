@@ -476,8 +476,10 @@ async def chat_streaming_endpoint(
 
     try:
         # 3. LLM生成回复
-        reply_text = await llm_chat(user_text, username)
-        logger.info(f"LLM回复: {reply_text[:50]}...")
+        llm_result = await llm_chat(user_text, username)
+        reply_text = llm_result.get("content", "")
+        reply_instruct = llm_result.get("instruct", "")
+        logger.info(f"LLM回复: {reply_text[:50]}..., instruct: {reply_instruct}")
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"LLM处理失败: {str(e)}")
 
@@ -496,7 +498,7 @@ async def chat_streaming_endpoint(
         absolute_audio_sample_path = os.path.abspath(audio_sample_path)
 
         tts_audio_path = await text_to_speech(reply_text, absolute_audio_sample_path, username,
-                                                prompt_text_content=user_prompt_content.get(username, ""))
+                                                instruction=reply_instruct)
         tts_audio_absolute_path = os.path.abspath(tts_audio_path)
         logger.info(f"TTS音频文件路径: {tts_audio_absolute_path}")
     except HTTPException:

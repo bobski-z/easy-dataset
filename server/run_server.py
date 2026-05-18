@@ -152,6 +152,10 @@ logger.add(sys.stderr, level="INFO")
 
 user_prompt_content = {}
 
+# 全局状态变量
+tts_process = None
+digital_person_available = False
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -160,10 +164,16 @@ async def lifespan(app: FastAPI):
 
     功能说明：
         在应用启动时执行初始化操作，依次启动TTS服务、加载数字人模型并预热。
+        如果TTS或数字人加载失败，仅显示错误，不终止程序。
     """
+    global tts_process, digital_person_available
+
     logger.info("===== 应用启动：AI亲情陪护系统服务端 =====")
     logger.info(f"===== 应用版本：v{__version__}  =====")
     logger.info("按 Ctrl+C 退出服务器")
+
+    tts_process = None
+    digital_person_available = False
 
     # 1. 启动 TTS 服务 (api-nanovllm-voxcpm)
     logger.info("正在启动TTS服务...")
@@ -218,34 +228,38 @@ async def lifespan(app: FastAPI):
                 f"TTS服务未在 {elapsed}秒内响应，"
                 f"请检查端口 {tts_port} 是否被占用、依赖是否安装"
             )
+        # 仅显示错误，不终止程序
         tts_process.terminate()
-        raise RuntimeError("TTS服务启动失败")
+        tts_process = None
+        logger.warning("TTS服务启动失败，相关功能将不可用")
 
     # 2. 加载数字人模型
     logger.info("正在加载数字人模型...")
     try:
         load_digital_person_model()
         warmup_digital_person()
+        digital_person_available = True
         logger.info("数字人模型加载并预热完成")
     except Exception as e:
         logger.error(f"数字人模型加载失败: {e}")
         logger.warning("数字人功能将不可用")
-        # 关闭TTS服务
-        tts_process.terminate()
+        digital_person_available = False
 
     yield
 
     # 3. 关闭所有服务
-    logger.info("正在关闭TTS服务...")
-    tts_process.terminate()
-    try:
-        tts_process.wait(timeout=5)
-    except subprocess.TimeoutExpired:
-        tts_process.kill()
-    logger.info("TTS服务已关闭")
+    if tts_process:
+        logger.info("正在关闭TTS服务...")
+        tts_process.terminate()
+        try:
+            tts_process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            tts_process.kill()
+        logger.info("TTS服务已关闭")
 
-    logger.info("正在关闭数字人模型...")
-    shutdown_executor()
+    if digital_person_available:
+        logger.info("正在关闭数字人模型...")
+        shutdown_executor()
     logger.info("===== 应用关闭 =====")
 
 
@@ -599,7 +613,12 @@ async def get_idle_video(username: str):
     video_path = DATA_VIDEO_DIR / username / "idle.mp4"
     if not video_path.exists():
         raise HTTPException(status_code=404, detail="空闲视频不存在")
-    return FileResponse(str(video_path), media_type="video/mp4", filename="idle.mp4")
+    return FileResponse(
+        str(video_path),
+        media_type="video/mp4",
+        filename="idle.mp4",
+        headers={"Content-Disposition": 'inline; filename="idle.mp4"'}
+    )
 
 
 @app.get(f"{API_PREFIX}/character/{{username}}")
@@ -659,6 +678,21 @@ async def websocket_endpoint(websocket: WebSocket, username: str):
 
             if character:
                 asyncio.create_task(generate_character_summary(username, character))
+
+                # 检查并触发待机视频生成
+                try:
+                    user_upload_dir = DATA_UPLOAD_DIR / username
+                    if user_upload_dir.exists():
+                        image_files = [f for f in os.listdir(user_upload_dir) if f.startswith(f"{username}_image")]
+                        if image_files:
+                            absolute_image_path = os.path.abspath(os.path.join(user_upload_dir, image_files[0]))
+                            idle_video_path = DATA_VIDEO_DIR / username / "idle.mp4"
+                            if not idle_video_path.exists():
+                                logger.info(f"触发待机视频生成: {username}")
+                                asyncio.create_task(generate_idle_video(absolute_image_path, username))
+                except Exception as e:
+                    logger.warning(f"检查待机视频失败 [{username}]: {e}")
+
             else:
                 logger.info(f"用户 {username} 人物档案为空")
 

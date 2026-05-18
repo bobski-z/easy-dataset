@@ -181,30 +181,43 @@ async def lifespan(app: FastAPI):
             "TTS_HOST": tts_host,
             "TTS_PORT": str(tts_port),
         },
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        # 不捕获stdout/stderr，让TTS日志直接输出便于调试
     )
 
     # 等待TTS服务就绪（通过health接口检查）
     tts_url = f"http://{tts_host}:{tts_port}/health"
-    max_wait_seconds = 60
+    max_wait_seconds = 180
     start_time = time.time()
     tts_ready = False
+    health_ok = False
 
     async with httpx.AsyncClient() as client:
         while time.time() - start_time < max_wait_seconds:
             try:
                 response = await client.get(tts_url, timeout=2.0)
-                if response.status_code == 200 and response.json().get("model_loaded"):
-                    tts_ready = True
-                    logger.info(f"TTS服务已就绪 (端口 {tts_port})")
-                    break
+                if response.status_code == 200:
+                    health_ok = True
+                    data = response.json()
+                    if data.get("model_loaded"):
+                        tts_ready = True
+                        logger.info(f"TTS服务已就绪 (端口 {tts_port})")
+                        break
             except (httpx.ConnectError, httpx.TimeoutException):
                 pass
             await asyncio.sleep(1.0)
 
     if not tts_ready:
-        logger.error(f"TTS服务启动超时 ({max_wait_seconds}秒)")
+        elapsed = int(time.time() - start_time)
+        if health_ok:
+            logger.error(
+                f"TTS服务已启动但模型未在 {elapsed}秒内加载完成，"
+                f"请检查GPU显存和模型路径"
+            )
+        else:
+            logger.error(
+                f"TTS服务未在 {elapsed}秒内响应，"
+                f"请检查端口 {tts_port} 是否被占用、依赖是否安装"
+            )
         tts_process.terminate()
         raise RuntimeError("TTS服务启动失败")
 

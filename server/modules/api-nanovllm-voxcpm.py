@@ -159,9 +159,9 @@ async def lifespan(app: FastAPI):
         MODEL_PATH,
         devices=[0],
         max_num_seqs=16,              # 建议根据GPU显存提高并发数，才能真正并行
-        gpu_memory_utilization=0.2,   # 这组参数设置，实际占用显存 14GB 
+        gpu_memory_utilization=0.2,   # 这组参数设置，实际占用显存 14GB
         max_model_len=1024,
-        inference_timesteps=10
+        inference_timesteps=8        # 减少去噪步数，提升推理速度
     )
     await server_pool.wait_for_ready()
     logger.info("模型就绪，开始预热...")

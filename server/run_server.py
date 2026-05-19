@@ -230,6 +230,11 @@ async def lifespan(app: FastAPI):
             )
         # 仅显示错误，不终止程序
         tts_process.terminate()
+        try:
+            tts_process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            tts_process.kill()
+            tts_process.wait(timeout=3)
         tts_process = None
         logger.warning("TTS服务启动失败，相关功能将不可用")
 
@@ -254,7 +259,11 @@ async def lifespan(app: FastAPI):
         try:
             tts_process.wait(timeout=5)
         except subprocess.TimeoutExpired:
+            logger.warning("TTS服务未响应terminate信号，强制终止...")
             tts_process.kill()
+            tts_process.wait(timeout=3)
+        except Exception as e:
+            logger.warning(f"TTS服务关闭异常: {e}")
         logger.info("TTS服务已关闭")
 
     if digital_person_available:
@@ -1080,26 +1089,23 @@ async def save_character_attrs(username: str = Form(...), attrs: str = Form(...)
 
 import signal
 import sys
-
-
-def signal_handler(sig, frame):
-    """
-    Ctrl+C信号处理函数，用于优雅关闭服务器
-    """
-    logger.info("接收到关闭信号，正在优雅关闭服务器...")
-    logger.info("服务器已关闭")
-    sys.exit(0)
-
+from uvicorn import Config
 
 if __name__ == "__main__":
-    # 注册信号处理函数
-    signal.signal(signal.SIGINT, signal_handler)
-    
-    try:
-        uvicorn.run(app, host=API_HOST, port=API_PORT)
-    except KeyboardInterrupt:
-        # 捕获键盘中断，调用信号处理函数
-        signal_handler(signal.SIGINT, None)
-    except Exception as e:
-        logger.error(f"服务器运行异常: {e}")
-        sys.exit(1)
+    # 注册信号处理器：捕获 SIGINT/SIGTERM，静默退出避免 traceback
+    def _graceful_exit(signum, _frame):
+        sig_name = signal.Signals(signum).name
+        logger.info(f"收到 {sig_name} 信号，正在优雅关闭服务器...")
+        sys.exit(0)
+
+    signal.signal(signal.SIGINT, _graceful_exit)
+    signal.signal(signal.SIGTERM, _graceful_exit)
+
+    config = Config(
+        app,
+        host=API_HOST,
+        port=API_PORT,
+        timeout_graceful_shutdown=10,  # 优雅关闭超时10秒，确保lifespan清理执行
+    )
+    server = uvicorn.Server(config)
+    server.run()

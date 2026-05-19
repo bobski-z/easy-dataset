@@ -441,4 +441,4 @@ async def generate_idle_video(
 
 
 def shutdown_executor():
-    executor.shutdown(wait=True)
+    executor.shutdown(wait=False)

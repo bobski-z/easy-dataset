@@ -188,7 +188,13 @@ async def lifespan(app: FastAPI):
         logger.warning(f"预热失败: {e}")
 
     yield
-    logger.info("清理缓存与模型资源")
+    logger.info("正在优雅关闭TTS模型服务...")
+    if server_pool is not None:
+        try:
+            await server_pool.stop()
+            logger.info("TTS模型服务已优雅关闭")
+        except Exception as e:
+            logger.warning(f"TTS模型服务关闭异常: {e}")
     latent_cache.clear()
     server_pool = None
 

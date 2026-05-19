@@ -55,7 +55,11 @@ from _version import __version__, __author__
 
 from openai import OpenAI
 from loguru import logger
-from config.config import LOCAL_LLM_MODEL, LOCAL_LLM_URL, LOCAL_LLM_KEY
+from config.config import (
+    LOCAL_LLM_MODEL, LOCAL_LLM_URL, LOCAL_LLM_KEY,
+    PUBLIC_LLM_MODEL, PUBLIC_LLM_URL, PUBLIC_LLM_KEY,
+    LLM_USE_LOCAL
+)
 
 from modules.character_db import (
     get_character, get_chat_context, update_chat_context,
@@ -73,6 +77,38 @@ TEMP_CREATIVE = 0.9      # 创意生成（面试提问）
 TEMP_SUMMARY = 0.7       # 人物描述生成
 TEMP_WARM = 0.8          # 完成问候语
 TEMP_EXTRACT = 0.1       # 信息提取、性别识别、上下文归纳
+
+# ──────────────────────────────────────────────
+# LLM 配置路由
+# ──────────────────────────────────────────────
+def _get_client_credentials():
+    """根据 LLM_USE_LOCAL 返回对应的凭据字典"""
+    if LLM_USE_LOCAL:
+        return {
+            "base_url": LOCAL_LLM_URL,
+            "api_key": LOCAL_LLM_KEY,
+            "model": LOCAL_LLM_MODEL,
+        }
+    else:
+        return {
+            "base_url": PUBLIC_LLM_URL,
+            "api_key": PUBLIC_LLM_KEY,
+            "model": PUBLIC_LLM_MODEL,
+        }
+
+
+def _get_sync_client():
+    """返回同步 OpenAI 客户端与模型名"""
+    creds = _get_client_credentials()
+    return OpenAI(base_url=creds["base_url"], api_key=creds["api_key"]), creds["model"]
+
+
+def _get_async_client():
+    """返回异步 AsyncOpenAI 客户端与模型名"""
+    from openai import AsyncOpenAI
+    creds = _get_client_credentials()
+    return AsyncOpenAI(base_url=creds["base_url"], api_key=creds["api_key"]), creds["model"]
+
 
 # ──────────────────────────────────────────────
 # 第一部分：提示词模板
@@ -481,14 +517,11 @@ async def chat(user_text: str, username: str = "") -> dict:
     is_follow_up = username and bool(get_chat_turns(username))
     system_prompt = build_system_prompt(username, is_follow_up=is_follow_up)
     logger.info(f"[{username or 'unknown'}] 系统提示词长度: {len(system_prompt)} 字符 (follow_up={is_follow_up})")
-    client = OpenAI(
-        base_url=LOCAL_LLM_URL,
-        api_key=LOCAL_LLM_KEY,
-    )
+    client, model_name = _get_sync_client()
     messages = _build_messages(system_prompt, user_text, username)
-    logger.info(f"[{username or 'unknown'}] messages内容:\n{messages}")
+    logger.info(f"{username or 'unknown'} messages 内容:{messages}")
     chat_response = client.chat.completions.create(
-        model=LOCAL_LLM_MODEL,
+        model=model_name,
         messages=messages,
         temperature=TEMP_CHAT,
         extra_body={
@@ -520,21 +553,16 @@ async def chat_streaming(user_text: str, username: str = ""):
     异常：
         Exception: 当流式调用失败时抛出
     """
-    from openai import AsyncOpenAI
-
     is_follow_up = username and bool(get_chat_turns(username))
     system_prompt = build_system_prompt(username, is_follow_up=is_follow_up)
     logger.info(f"[{username or 'unknown'}] 系统提示词长度: {len(system_prompt)} 字符 (follow_up={is_follow_up})")
     logger.debug(f"[{username or 'unknown'}] 系统提示词内容:\n{system_prompt}")
-    client = AsyncOpenAI(
-        base_url=LOCAL_LLM_URL,
-        api_key=LOCAL_LLM_KEY,
-    )
+    client, model_name = _get_async_client()
     messages = _build_messages(system_prompt, user_text, username)
 
     try:
         stream = await client.chat.completions.create(
-            model=LOCAL_LLM_MODEL,
+            model=model_name,
             messages=messages,
             temperature=TEMP_CHAT,
             stream=True,
@@ -668,13 +696,13 @@ async def onboard_get_question(field: str, username: str = "", is_retry: bool = 
         prompt = ONBOARDING_RETRY_PROMPT.format(field=field, field_label=field_label)
     else:
         prompt = ONBOARDING_QUESTION_PROMPT.format(field=field, field_label=field_label)
-    client = OpenAI(base_url=LOCAL_LLM_URL, api_key=LOCAL_LLM_KEY)
+    client, model_name = _get_sync_client()
     messages = [
         {"role": "system", "content": [{"type": "text", "text": FIXED_RULES}]},
         {"role": "user", "content": [{"type": "text", "text": prompt}]},
     ]
     response = client.chat.completions.create(
-        model=LOCAL_LLM_MODEL,
+        model=model_name,
         messages=messages,
         temperature=TEMP_CREATIVE,
         extra_body={"chat_template_kwargs": {"enable_thinking": False}},
@@ -703,13 +731,13 @@ async def onboard_extract_info(user_text: str, field: str, username: str = "") -
     prompt = ONBOARDING_EXTRACT_PROMPT.format(
         field_label=field_label, field_hint=field_hint, user_text=user_text,
     )
-    client = OpenAI(base_url=LOCAL_LLM_URL, api_key=LOCAL_LLM_KEY)
+    client, model_name = _get_sync_client()
     messages = [
         {"role": "system", "content": [{"type": "text", "text": "你是一个信息提取助手，只返回值不解释。"}]},
         {"role": "user", "content": [{"type": "text", "text": prompt}]},
     ]
     response = client.chat.completions.create(
-        model=LOCAL_LLM_MODEL,
+        model=model_name,
         messages=messages,
         temperature=TEMP_EXTRACT,
         extra_body={"chat_template_kwargs": {"enable_thinking": False}},
@@ -740,13 +768,13 @@ async def onboard_complete_message(username: str = "") -> str:
     返回值：
         str: 完成问候语文本
     """
-    client = OpenAI(base_url=LOCAL_LLM_URL, api_key=LOCAL_LLM_KEY)
+    client, model_name = _get_sync_client()
     messages = [
         {"role": "system", "content": [{"type": "text", "text": FIXED_RULES}]},
         {"role": "user", "content": [{"type": "text", "text": ONBOARDING_COMPLETE_PROMPT}]},
     ]
     response = client.chat.completions.create(
-        model=LOCAL_LLM_MODEL,
+        model=model_name,
         messages=messages,
         temperature=TEMP_WARM,
         extra_body={"chat_template_kwargs": {"enable_thinking": False}},
@@ -794,13 +822,13 @@ async def generate_character_summary(username: str, character: dict) -> str:
             parts.append(f"{label}: {val}")
     char_info = "\n".join(parts)
 
-    client = OpenAI(base_url=LOCAL_LLM_URL, api_key=LOCAL_LLM_KEY)
+    client, model_name = _get_sync_client()
     messages = [
         {"role": "system", "content": [{"type": "text", "text": "你是一个人物描述助手，只输出描述文本。"}]},
         {"role": "user", "content": [{"type": "text", "text": CHARACTER_SUMMARY_PROMPT.format(char_info=char_info)}]},
     ]
     response = client.chat.completions.create(
-        model=LOCAL_LLM_MODEL,
+        model=model_name,
         messages=messages,
         temperature=TEMP_SUMMARY,
         extra_body={"chat_template_kwargs": {"enable_thinking": False}},
@@ -822,7 +850,7 @@ async def recognize_image_gender(image_path: str) -> str | None:
         str | None: 性别字符串（如 "男"/"女"），识别失败返回 None
     """
     file_url = f"file://{image_path}"
-    client = OpenAI(base_url=LOCAL_LLM_URL, api_key=LOCAL_LLM_KEY)
+    client, model_name = _get_sync_client()
     messages = [
         {
             "role": "user",
@@ -833,7 +861,7 @@ async def recognize_image_gender(image_path: str) -> str | None:
         },
     ]
     response = client.chat.completions.create(
-        model=LOCAL_LLM_MODEL,
+        model=model_name,
         messages=messages,
         max_tokens=20,
         temperature=TEMP_EXTRACT,
@@ -902,9 +930,9 @@ async def summarize_context(old_summary: str, turns: list) -> str:
         turns=turns_text,
     )
 
-    client = OpenAI(base_url=LOCAL_LLM_URL, api_key=LOCAL_LLM_KEY)
+    client, model_name = _get_sync_client()
     response = client.chat.completions.create(
-        model=LOCAL_LLM_MODEL,
+        model=model_name,
         messages=[{"role": "user", "content": prompt}],
         max_tokens=200,
         temperature=TEMP_EXTRACT,
@@ -960,9 +988,9 @@ async def session_end_update(username: str):
             turns=turns_text,
         )
 
-        client = OpenAI(base_url=LOCAL_LLM_URL, api_key=LOCAL_LLM_KEY)
+        client, model_name = _get_sync_client()
         response = client.chat.completions.create(
-            model=LOCAL_LLM_MODEL,
+            model=model_name,
             messages=[{"role": "user", "content": prompt}],
             max_tokens=300,
             temperature=TEMP_EXTRACT,

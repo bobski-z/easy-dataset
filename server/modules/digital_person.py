@@ -317,8 +317,8 @@ async def generate_mp4_stream(
 
             # 编码器已预启动，直接写入帧
             for ft in nf:
-                    await encoder.write_frame(ft.cpu().numpy().astype(np.uint8))
-                    fw += 1
+                await encoder.write_frame(ft.cpu().numpy().astype(np.uint8))
+                fw += 1
                 # 读取并发送已编码的数据
                 while True:
                     d = await encoder.read_output()

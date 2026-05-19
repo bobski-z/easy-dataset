@@ -58,13 +58,13 @@ LOCALASR_HOST = "localhost"  # 本地ASR API服务地址
 LOCALASR_PORT = 8001  # 本地ASR API服务端口
 
 # ==================== 大语言模型（LLM）配置 ====================
-# LOCAL_LLM_MODEL = "agent_llm"  # 大语言模型
-# LOCAL_LLM_URL = "http://localhost:8002/v1"  # LLM API地址
-# LOCAL_LLM_KEY = "EMPTY"  # LLM API密钥
+LOCAL_LLM_MODEL = "agent_llm"  # 大语言模型
+LOCAL_LLM_URL = "http://localhost:8002/v1"  # LLM API地址
+LOCAL_LLM_KEY = "EMPTY"  # LLM API密钥
 
-LOCAL_LLM_MODEL = "qwen3.5-flash-2026-02-23"  # 大语言模型
-LOCAL_LLM_URL = "https://dashscope.aliyuncs.com/compatible-mode/v1"
-LOCAL_LLM_KEY = "sk-2c23e3b6a0ee4f3ebf8c5c2a3f62fcb6"
+# LOCAL_LLM_MODEL = "qwen3.5-flash-2026-02-23"  # 大语言模型
+# LOCAL_LLM_URL = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+# LOCAL_LLM_KEY = "sk-2c23e3b6a0ee4f3ebf8c5c2a3f62fcb6"
 
 
 # ==================== TTS（文本转语音）服务配置 ====================

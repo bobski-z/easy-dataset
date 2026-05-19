@@ -315,13 +315,13 @@ var state = {
     activeVideoPlayer: null,
     activeMSE: null,
     userImageObjectUrl: '',
-    firstAppendTime: 0,
     initialPlayScheduled: false,
-    initialBufferDone: false,
     idleVideoUrl: '',
     idleVideoLoaded: false,
     idleVideoLoading: false,
     isVideoStreaming: false,
+    batchBuffer: [],
+    batchTimer: null,
 };
 
 // DOM elements
@@ -740,6 +740,7 @@ function findSupportedMime() {
 }
 
 function cleanupMSE(videoEl) {
+    cancelBatchTimer();
     if (state.sourceBuffer) {
         try { state.mediaSource.removeSourceBuffer(state.sourceBuffer); } catch(e) {}
         state.sourceBuffer = null;
@@ -753,15 +754,50 @@ function cleanupMSE(videoEl) {
     videoEl.load();
 }
 
+function cancelBatchTimer() {
+    if (state.batchTimer) {
+        clearTimeout(state.batchTimer);
+        state.batchTimer = null;
+    }
+}
+
+function flushBatch() {
+    if (state.batchBuffer.length === 0 || !state.sourceBuffer || state.aborted) return;
+    var chunks = state.batchBuffer;
+    state.batchBuffer = [];
+    if (!state.sourceBuffer.updating) {
+        var totalLen = 0;
+        for (var i = 0; i < chunks.length; i++) totalLen += chunks[i].length;
+        var merged = new Uint8Array(totalLen);
+        var offset = 0;
+        for (var i = 0; i < chunks.length; i++) {
+            merged.set(chunks[i], offset);
+            offset += chunks[i].length;
+        }
+        try {
+            state.sourceBuffer.appendBuffer(merged);
+            if (!state.initialPlayScheduled) {
+                state.initialPlayScheduled = true;
+                state.activeVideoPlayer.play().catch(function(e) {
+                    console.warn('自动播放失败', e);
+                });
+            }
+        } catch(e) { console.error('appendBuffer 失败', e); }
+    } else {
+        // 如果 sourceBuffer 正在更新，所有 chunk 入队等待 updateend 逐条处理
+        for (var i = 0; i < chunks.length; i++) state.pendingBuffers.push(chunks[i]);
+    }
+}
+
 function initMSE(videoEl) {
     return new Promise(function(resolve) {
         cleanupMSE(videoEl);
         state.initReceived = false;
         state.pendingBuffers = [];
         state.aborted = false;
-        state.firstAppendTime = 0;
+        state.batchBuffer = [];
+        cancelBatchTimer();
         state.initialPlayScheduled = false;
-        state.initialBufferDone = false;
         var mime = findSupportedMime();
         if (!mime) { console.error('浏览器不支持 fMP4 MSE'); resolve(false); return; }
         state.mediaSource = new MediaSource();
@@ -777,6 +813,7 @@ function initMSE(videoEl) {
                         try { state.sourceBuffer.appendBuffer(next); } catch(e) { console.error(e); }
                     }
                 });
+                state.batchTimer = setInterval(flushBatch, 100);
                 resolve(true);
             } catch(e) { console.error(e); resolve(false); }
         });
@@ -791,30 +828,6 @@ function appendBuffer(data) {
     }
     try {
         state.sourceBuffer.appendBuffer(data);
-        if (!state.initialBufferDone && state.initReceived) {
-            if (!state.firstAppendTime) state.firstAppendTime = Date.now();
-            if (!state.initialPlayScheduled) {
-                state.initialPlayScheduled = true;
-                (function schedulePlay() {
-                    var vp = state.activeVideoPlayer;
-                    var elapsed = Date.now() - state.firstAppendTime;
-                    if (vp && vp.paused) {
-                        var bufOk = (vp.buffered.length > 0 &&
-                            vp.buffered.end(vp.buffered.length - 1) > 0.03);
-                        if (!bufOk && elapsed < 3000)
-                            setTimeout(schedulePlay, 50);
-                        else if (vp.paused) {
-                            state.initialBufferDone = true;
-                            vp.play().catch(function(e) {
-                                console.warn('自动播放失败', e);
-                            });
-                        }
-                    } else if (vp) {
-                        state.initialBufferDone = true;
-                    }
-                })();
-            }
-        }
     } catch(e) { console.error('appendBuffer 失败', e); }
 }
 
@@ -836,15 +849,18 @@ function handleSSEEvent(event, mode) {
                 state.pendingBuffers.push(dataUint8);
                 return;
             }
-            appendBuffer(dataUint8);
+            state.batchBuffer.push(dataUint8);
+            if (state.batchBuffer.length >= 10) flushBatch();
         }
     } else if (event.type === 'complete') {
+        flushBatch();
         state.finalVideoPath = event.video_filename;
         if (mode === 'onboarding') setStatus(onboardStatus, '视频生成完成', 'success');
         else setStatus(chatStatus, '视频生成完成', 'success');
         if (state.mediaSource && state.mediaSource.readyState === 'open') {
             try { state.mediaSource.endOfStream(); } catch(e) {}
         }
+        cancelBatchTimer();
         if (state.activeVideoPlayer) state.activeVideoPlayer.muted = false;
         
         // 等待视频播放完毕，切回 idle
@@ -973,6 +989,7 @@ async function sendAudio(mode) {
     } finally {
         state.streamAbortController = null;
         state.isProcessing = false;
+        cancelBatchTimer();
         recordBtnEl.disabled = false;
         recordBtnEl.classList.remove('hidden');
         recordBtnEl.classList.add('idle');
@@ -1054,6 +1071,7 @@ async function sendText() {
     } finally {
         state.streamAbortController = null;
         state.isProcessing = false;
+        cancelBatchTimer();
         chatTextInput.disabled = false;
         sendTextBtn.disabled = false;
     }

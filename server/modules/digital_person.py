@@ -183,7 +183,7 @@ class AsyncFMP4Encoder:
 
     async def read_output(self) -> bytes:
         try:
-            data = await asyncio.wait_for(self.stdout_queue.get(), timeout=0.01)
+            data = await asyncio.wait_for(self.stdout_queue.get(), timeout=0.05)
             return data if data is not None else b""
         except asyncio.TimeoutError:
             return b""
@@ -319,19 +319,21 @@ async def generate_mp4_stream(
             for ft in nf:
                 await encoder.write_frame(ft.cpu().numpy().astype(np.uint8))
                 fw += 1
-                # 读取并发送已编码的数据
-                while True:
-                    d = await encoder.read_output()
-                    if not d:
-                        break
-                    if not init_sent:
-                        yield ("init", d)
-                        init_sent = True
-                    else:
-                        yield ("media", d)
-                    if video_file:
-                        video_file.write(d)
-                await asyncio.sleep(0)
+
+            # 批次写入完成后，批量读取编码器输出
+            await asyncio.sleep(0.05)
+            while True:
+                d = await encoder.read_output()
+                if not d:
+                    break
+                if not init_sent:
+                    yield ("init", d)
+                    init_sent = True
+                else:
+                    yield ("media", d)
+                if video_file:
+                    video_file.write(d)
+            await asyncio.sleep(0)
 
         # ---- 修复尾部缺失：强制刷新编码器并等待所有输出 ----
         if enc_init:

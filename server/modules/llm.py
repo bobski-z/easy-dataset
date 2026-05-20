@@ -85,6 +85,38 @@ TEMP_WARM = 0.8          # 完成问候语
 TEMP_EXTRACT = 0.1       # 信息提取、性别识别、上下文归纳
 
 # ──────────────────────────────────────────────
+# LLM 配置路由
+# ──────────────────────────────────────────────
+def _get_client_credentials():
+    """根据 LLM_USE_LOCAL 返回对应的凭据字典"""
+    if LLM_USE_LOCAL:
+        return {
+            "base_url": LOCAL_LLM_URL,
+            "api_key": LOCAL_LLM_KEY,
+            "model": LOCAL_LLM_MODEL,
+        }
+    else:
+        return {
+            "base_url": PUBLIC_LLM_URL,
+            "api_key": PUBLIC_LLM_KEY,
+            "model": PUBLIC_LLM_MODEL,
+        }
+
+
+def _get_sync_client():
+    """返回同步 OpenAI 客户端与模型名"""
+    creds = _get_client_credentials()
+    return OpenAI(base_url=creds["base_url"], api_key=creds["api_key"]), creds["model"]
+
+
+def _get_async_client():
+    """返回异步 AsyncOpenAI 客户端与模型名"""
+    from openai import AsyncOpenAI
+    creds = _get_client_credentials()
+    return AsyncOpenAI(base_url=creds["base_url"], api_key=creds["api_key"]), creds["model"]
+
+
+# ──────────────────────────────────────────────
 # 第一部分：提示词模板
 # ──────────────────────────────────────────────
 CHARACTER_SETUP_TEMPLATE = """## 人物设定
@@ -498,9 +530,9 @@ async def chat(user_text: str, username: str = "") -> dict:
     logger.info(f"[{username or 'unknown'}] 系统提示词长度: {len(system_prompt)} 字符 (follow_up={is_follow_up})")
     client = _llm_client
     messages = _build_messages(system_prompt, user_text, username)
-    logger.info(f"[{username or 'unknown'}] messages内容:\n{messages}")
+    logger.info(f"{username or 'unknown'} messages 内容:{messages}")
     chat_response = client.chat.completions.create(
-        model=LOCAL_LLM_MODEL,
+        model=model_name,
         messages=messages,
         temperature=TEMP_CHAT,
         extra_body={
@@ -680,7 +712,7 @@ async def onboard_get_question(field: str, username: str = "", is_retry: bool = 
         {"role": "user", "content": [{"type": "text", "text": prompt}]},
     ]
     response = client.chat.completions.create(
-        model=LOCAL_LLM_MODEL,
+        model=model_name,
         messages=messages,
         temperature=TEMP_CREATIVE,
         extra_body={"chat_template_kwargs": {"enable_thinking": False}},
@@ -715,7 +747,7 @@ async def onboard_extract_info(user_text: str, field: str, username: str = "") -
         {"role": "user", "content": [{"type": "text", "text": prompt}]},
     ]
     response = client.chat.completions.create(
-        model=LOCAL_LLM_MODEL,
+        model=model_name,
         messages=messages,
         temperature=TEMP_EXTRACT,
         extra_body={"chat_template_kwargs": {"enable_thinking": False}},
@@ -752,7 +784,7 @@ async def onboard_complete_message(username: str = "") -> str:
         {"role": "user", "content": [{"type": "text", "text": ONBOARDING_COMPLETE_PROMPT}]},
     ]
     response = client.chat.completions.create(
-        model=LOCAL_LLM_MODEL,
+        model=model_name,
         messages=messages,
         temperature=TEMP_WARM,
         extra_body={"chat_template_kwargs": {"enable_thinking": False}},
@@ -806,7 +838,7 @@ async def generate_character_summary(username: str, character: dict) -> str:
         {"role": "user", "content": [{"type": "text", "text": CHARACTER_SUMMARY_PROMPT.format(char_info=char_info)}]},
     ]
     response = client.chat.completions.create(
-        model=LOCAL_LLM_MODEL,
+        model=model_name,
         messages=messages,
         temperature=TEMP_SUMMARY,
         extra_body={"chat_template_kwargs": {"enable_thinking": False}},
@@ -839,7 +871,7 @@ async def recognize_image_gender(image_path: str) -> str | None:
         },
     ]
     response = client.chat.completions.create(
-        model=LOCAL_LLM_MODEL,
+        model=model_name,
         messages=messages,
         max_tokens=20,
         temperature=TEMP_EXTRACT,
@@ -910,7 +942,7 @@ async def summarize_context(old_summary: str, turns: list) -> str:
 
     client = _llm_client
     response = client.chat.completions.create(
-        model=LOCAL_LLM_MODEL,
+        model=model_name,
         messages=[{"role": "user", "content": prompt}],
         max_tokens=200,
         temperature=TEMP_EXTRACT,
@@ -968,7 +1000,7 @@ async def session_end_update(username: str):
 
         client = _llm_client
         response = client.chat.completions.create(
-            model=LOCAL_LLM_MODEL,
+            model=model_name,
             messages=[{"role": "user", "content": prompt}],
             max_tokens=300,
             temperature=TEMP_EXTRACT,

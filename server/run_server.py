@@ -319,6 +319,7 @@ async def upload_file(
 
     image_filename = f"{username}_image.{user_image.filename.split('.')[-1]}"
     image_path = os.path.join(user_upload_dir, image_filename)
+    logger.info(f"Saving image to {image_path}")
     with open(image_path, "wb") as f:
         f.write(await user_image.read())
 

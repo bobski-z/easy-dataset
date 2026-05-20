@@ -64,12 +64,12 @@ async def recognize_speech(audio_path: str) -> str:
     """
     # 根据配置选择 ASR 服务模式
     if ASR_USE_LOCAL:
-        return _recognize_speech_local(audio_path)
+        return await _recognize_speech_local(audio_path)
     else:
         return await _recognize_speech_public(audio_path)
 
 
-def _recognize_speech_local(audio_path: str) -> str:
+async def _recognize_speech_local(audio_path: str) -> str:
     """
     调用本地 ASR 服务进行语音识别
 
@@ -119,5 +119,52 @@ def _recognize_speech_local(audio_path: str) -> str:
             return content
     except httpx.HTTPError as e:
         raise Exception(f"ASR服务调用失败: {str(e)}")
+    except Exception as e:
+        raise Exception(f"公网 ASR 处理失败：{str(e)}")
+
+
+async def _recognize_speech_public(audio_path: str) -> str:
+    """
+    调用公网 ASR 服务（siliconflow）进行语音识别
+
+    参数说明：
+        audio_path (str): 音频文件路径
+
+    返回：
+        str: 识别后的文本内容
+    """
+    url = PUBLICASR_HOST
+    headers = {"Authorization": f"Bearer {PUBLICASR_KEY}"}
+
+    try:
+        with open(audio_path, 'rb') as f:
+            audio_bytes = f.read()
+
+        async with httpx.AsyncClient(timeout=300) as client:
+            files = {
+                'model': (None, PUBLICASR_MODEL),
+                'file': ('audio.wav', audio_bytes, 'audio/wav'),
+            }
+            response = await client.post(url, headers=headers, files=files)
+            response.raise_for_status()
+
+            asr_result = response.json()
+            logger.info(f"公网 ASR API Response Status: {response.status_code}")
+
+            if 'text' in asr_result:
+                result_content = asr_result['text']
+            elif 'content' in asr_result:
+                result_content = asr_result['content']
+            elif 'choices' in asr_result and len(asr_result['choices']) > 0:
+                result_content = asr_result['choices'][0]['message']['content']
+            else:
+                raise Exception(f"公网 ASR 服务失败：返回结果格式未知，{asr_result}")
+
+            logger.info(f"公网 ASR API Response Content: {result_content}")
+            return result_content
+    except FileNotFoundError:
+        raise Exception(f"音频文件不存在：{audio_path}")
+    except httpx.HTTPError as e:
+        raise Exception(f"公网 ASR 服务调用失败：{str(e)}")
     except Exception as e:
         raise Exception(f"公网 ASR 处理失败：{str(e)}")

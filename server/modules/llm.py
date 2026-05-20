@@ -57,6 +57,8 @@ from openai import AsyncOpenAI, OpenAI
 from loguru import logger
 from config.config import LOCAL_LLM_MODEL, LOCAL_LLM_URL, LOCAL_LLM_KEY
 
+model_name = LOCAL_LLM_MODEL
+
 # 全局复用客户端，避免每次请求重复创建
 _llm_client = OpenAI(
     base_url=LOCAL_LLM_URL,

@@ -31,7 +31,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 from _version import __version__, __author__
 
-import requests
+import httpx
 from loguru import logger
 from config.config import LOCALASR_HOST, LOCALASR_PORT
 
@@ -76,22 +76,25 @@ async def recognize_speech(audio_path: str) -> str:
     }
     
     try:
-        response = requests.post(url, headers=headers, json=data, timeout=300)
-        response.raise_for_status()  # 检查HTTP状态码
-        
-        asr_result = response.json()
-        logger.info(f"ASR API Response Status: {response.status_code}")
-        
-        if 'choices' not in asr_result or len(asr_result['choices']) == 0:
-            raise Exception("ASR服务失败: 返回结果中不包含choices字段")
-        
-        content = asr_result['choices'][0]['message']['content']
-        # 去掉 ASR 返回的前缀元数据（如 "language Chinese<asr_text>"）
-        if ">" in content:
-            content = content.split(">", 1)[1]
-        logger.info(f"ASR API Response Content: {content}")
-        return content
-    except requests.RequestException as e:
+        async with httpx.AsyncClient() as client:
+            response = await client.post(
+                url, headers=headers, json=data, timeout=300
+            )
+            response.raise_for_status()
+
+            asr_result = response.json()
+            logger.info(f"ASR API Response Status: {response.status_code}")
+
+            if "choices" not in asr_result or len(asr_result["choices"]) == 0:
+                raise Exception("ASR服务失败: 返回结果中不包含choices字段")
+
+            content = asr_result["choices"][0]["message"]["content"]
+            # 去掉 ASR 返回的前缀元数据（如 "language Chinese<asr_text>"）
+            if ">" in content:
+                content = content.split(">", 1)[1]
+            logger.info(f"ASR API Response Content: {content}")
+            return content
+    except httpx.HTTPError as e:
         raise Exception(f"ASR服务调用失败: {str(e)}")
     except Exception as e:
         raise Exception(f"ASR处理失败: {str(e)}")

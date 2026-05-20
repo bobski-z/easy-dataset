@@ -53,9 +53,19 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 from _version import __version__, __author__
 
 
-from openai import OpenAI
+from openai import AsyncOpenAI, OpenAI
 from loguru import logger
 from config.config import LOCAL_LLM_MODEL, LOCAL_LLM_URL, LOCAL_LLM_KEY
+
+# 全局复用客户端，避免每次请求重复创建
+_llm_client = OpenAI(
+    base_url=LOCAL_LLM_URL,
+    api_key=LOCAL_LLM_KEY,
+)
+_llm_async_client = AsyncOpenAI(
+    base_url=LOCAL_LLM_URL,
+    api_key=LOCAL_LLM_KEY,
+)
 
 from modules.character_db import (
     get_character, get_chat_context, update_chat_context,
@@ -486,10 +496,7 @@ async def chat(user_text: str, username: str = "") -> dict:
     is_follow_up = username and bool(get_chat_turns(username))
     system_prompt = build_system_prompt(username, is_follow_up=is_follow_up)
     logger.info(f"[{username or 'unknown'}] 系统提示词长度: {len(system_prompt)} 字符 (follow_up={is_follow_up})")
-    client = OpenAI(
-        base_url=LOCAL_LLM_URL,
-        api_key=LOCAL_LLM_KEY,
-    )
+    client = _llm_client
     messages = _build_messages(system_prompt, user_text, username)
     logger.info(f"[{username or 'unknown'}] messages内容:\n{messages}")
     chat_response = client.chat.completions.create(
@@ -525,20 +532,14 @@ async def chat_streaming(user_text: str, username: str = ""):
     异常：
         Exception: 当流式调用失败时抛出
     """
-    from openai import AsyncOpenAI
-
     is_follow_up = username and bool(get_chat_turns(username))
     system_prompt = build_system_prompt(username, is_follow_up=is_follow_up)
     logger.info(f"[{username or 'unknown'}] 系统提示词长度: {len(system_prompt)} 字符 (follow_up={is_follow_up})")
     logger.debug(f"[{username or 'unknown'}] 系统提示词内容:\n{system_prompt}")
-    client = AsyncOpenAI(
-        base_url=LOCAL_LLM_URL,
-        api_key=LOCAL_LLM_KEY,
-    )
     messages = _build_messages(system_prompt, user_text, username)
 
     try:
-        stream = await client.chat.completions.create(
+        stream = await _llm_async_client.chat.completions.create(
             model=LOCAL_LLM_MODEL,
             messages=messages,
             temperature=TEMP_CHAT,
@@ -673,7 +674,7 @@ async def onboard_get_question(field: str, username: str = "", is_retry: bool = 
         prompt = ONBOARDING_RETRY_PROMPT.format(field=field, field_label=field_label)
     else:
         prompt = ONBOARDING_QUESTION_PROMPT.format(field=field, field_label=field_label)
-    client = OpenAI(base_url=LOCAL_LLM_URL, api_key=LOCAL_LLM_KEY)
+    client = _llm_client
     messages = [
         {"role": "system", "content": [{"type": "text", "text": FIXED_RULES}]},
         {"role": "user", "content": [{"type": "text", "text": prompt}]},
@@ -708,7 +709,7 @@ async def onboard_extract_info(user_text: str, field: str, username: str = "") -
     prompt = ONBOARDING_EXTRACT_PROMPT.format(
         field_label=field_label, field_hint=field_hint, user_text=user_text,
     )
-    client = OpenAI(base_url=LOCAL_LLM_URL, api_key=LOCAL_LLM_KEY)
+    client = _llm_client
     messages = [
         {"role": "system", "content": [{"type": "text", "text": "你是一个信息提取助手，只返回值不解释。"}]},
         {"role": "user", "content": [{"type": "text", "text": prompt}]},
@@ -745,7 +746,7 @@ async def onboard_complete_message(username: str = "") -> str:
     返回值：
         str: 完成问候语文本
     """
-    client = OpenAI(base_url=LOCAL_LLM_URL, api_key=LOCAL_LLM_KEY)
+    client = _llm_client
     messages = [
         {"role": "system", "content": [{"type": "text", "text": FIXED_RULES}]},
         {"role": "user", "content": [{"type": "text", "text": ONBOARDING_COMPLETE_PROMPT}]},
@@ -799,7 +800,7 @@ async def generate_character_summary(username: str, character: dict) -> str:
             parts.append(f"{label}: {val}")
     char_info = "\n".join(parts)
 
-    client = OpenAI(base_url=LOCAL_LLM_URL, api_key=LOCAL_LLM_KEY)
+    client = _llm_client
     messages = [
         {"role": "system", "content": [{"type": "text", "text": "你是一个人物描述助手，只输出描述文本。"}]},
         {"role": "user", "content": [{"type": "text", "text": CHARACTER_SUMMARY_PROMPT.format(char_info=char_info)}]},
@@ -827,7 +828,7 @@ async def recognize_image_gender(image_path: str) -> str | None:
         str | None: 性别字符串（如 "男"/"女"），识别失败返回 None
     """
     file_url = f"file://{image_path}"
-    client = OpenAI(base_url=LOCAL_LLM_URL, api_key=LOCAL_LLM_KEY)
+    client = _llm_client
     messages = [
         {
             "role": "user",
@@ -907,7 +908,7 @@ async def summarize_context(old_summary: str, turns: list) -> str:
         turns=turns_text,
     )
 
-    client = OpenAI(base_url=LOCAL_LLM_URL, api_key=LOCAL_LLM_KEY)
+    client = _llm_client
     response = client.chat.completions.create(
         model=LOCAL_LLM_MODEL,
         messages=[{"role": "user", "content": prompt}],
@@ -965,7 +966,7 @@ async def session_end_update(username: str):
             turns=turns_text,
         )
 
-        client = OpenAI(base_url=LOCAL_LLM_URL, api_key=LOCAL_LLM_KEY)
+        client = _llm_client
         response = client.chat.completions.create(
             model=LOCAL_LLM_MODEL,
             messages=[{"role": "user", "content": prompt}],

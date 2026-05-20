@@ -283,22 +283,6 @@ def get_missing_wizard_fields(username: str) -> list:
 
 def get_missing_fields(username: str) -> list:
     """
-    判断人物的身份特征是否已全部采集完成
-
-    参数说明：
-        username (str): 用户名
-
-    返回值：
-        bool: 所有字段均已填写则返回 True，否则返回 False
-    """
-    char = get_character(username)
-    if not char:
-        return False
-    return all(char.get(field) is not None for field in CHARACTER_FIELDS)
-
-
-def get_missing_fields(username: str) -> list:
-    """
     获取还未填写的人物特征字段列表
 
     参数说明：

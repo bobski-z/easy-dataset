@@ -322,6 +322,7 @@ var state = {
     isVideoStreaming: false,
     batchBuffer: [],
     batchTimer: null,
+    pendingShowStream: false,
 };
 
 // DOM elements
@@ -378,6 +379,7 @@ function setStatus(el, text, type) {
 function showIdleVideo() {
     console.log('[showIdleVideo] Showing idle video');
     state.isVideoStreaming = false;
+    state.pendingShowStream = false;
     chatVideo.classList.remove('active');
     idleVideo.classList.remove('hidden');
     if (idleVideo.paused) {
@@ -741,6 +743,7 @@ function findSupportedMime() {
 
 function cleanupMSE(videoEl) {
     cancelBatchTimer();
+    state.pendingShowStream = false;
     if (state.sourceBuffer) {
         try { state.mediaSource.removeSourceBuffer(state.sourceBuffer); } catch(e) {}
         state.sourceBuffer = null;
@@ -814,6 +817,13 @@ function initMSE(videoEl) {
                     }
                 });
                 state.batchTimer = setInterval(flushBatch, 100);
+                // 视频真正开始播放（第一帧已解码）时，再切换到视频流层，避免黑屏
+                videoEl.addEventListener('playing', function onPlaying() {
+                    if (state.pendingShowStream) {
+                        state.pendingShowStream = false;
+                        showVideoStream();
+                    }
+                });
                 resolve(true);
             } catch(e) { console.error(e); resolve(false); }
         });
@@ -842,8 +852,8 @@ function handleSSEEvent(event, mode) {
         if (event.type === 'init') {
             state.initReceived = true;
             appendBuffer(dataUint8);
-            // 收到首个视频数据，切换到视频流层
-            if (mode === 'chat') showVideoStream();
+            // 收到 init 数据（fMP4 moov），先不切换，等待视频实际开始播放
+            if (mode === 'chat') state.pendingShowStream = true;
         } else if (event.type === 'media') {
             if (!state.initReceived) {
                 state.pendingBuffers.push(dataUint8);

@@ -69,11 +69,8 @@ PUBLICASR_KEY = "sk-cioljyeithbjrjdhxlodasrlwpbfemaujpieyhubqgefbfwc"  # 公网A
 LOCAL_LLM_MODEL = "agent_llm"  # 大语言模型
 LOCAL_LLM_URL = "http://localhost:8002/v1"  # LLM API地址
 LOCAL_LLM_KEY = "EMPTY"  # LLM API密钥
-# LOCAL_LLM_MODEL = "agent_llm"  # 大语言模型
-# LOCAL_LLM_URL = "http://localhost:8002/v1"  # LLM API地址
-# LOCAL_LLM_KEY = "EMPTY"  # LLM API密钥
 
-# LOCAL_LLM_MODEL = "qwen3.5-flash-2026-02-23"  # 大语言模型
+# LOCAL_LLM_MODEL = "qwen-flash-character-2026-02-26"  # 大语言模型
 # LOCAL_LLM_URL = "https://dashscope.aliyuncs.com/compatible-mode/v1"
 # LOCAL_LLM_KEY = "sk-2c23e3b6a0ee4f3ebf8c5c2a3f62fcb6"
 

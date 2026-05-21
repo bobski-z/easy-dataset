@@ -66,7 +66,8 @@ PUBLICASR_KEY = "sk-cioljyeithbjrjdhxlodasrlwpbfemaujpieyhubqgefbfwc"  # 公网A
 
 
 # ==================== 大语言模型（LLM）配置 ====================
-LOCAL_LLM_MODEL = "agent_llm"  # 大语言模型
+# LOCAL_LLM_MODEL = "agent_llm"  # 大语言模型
+LOCAL_LLM_MODEL = "chat_lora"  # 大语言模型
 LOCAL_LLM_URL = "http://localhost:8002/v1"  # LLM API地址
 LOCAL_LLM_KEY = "EMPTY"  # LLM API密钥
 

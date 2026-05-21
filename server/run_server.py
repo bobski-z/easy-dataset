@@ -150,6 +150,19 @@ logger.remove()  # 移除所有已添加的 sink
 # 添加新的 sink，只接受 INFO 及以上级别
 logger.add(sys.stderr, level="INFO")
 
+# 对话日志：记录用户输入与LLM回复到独立文件，按日期滚动
+LOG_DIR = Path(__file__).parent.parent / "logs" / "conversation"
+logger.add(
+    LOG_DIR / "{time:YYYY-MM-DD}_conversation.log",
+    level="INFO",
+    format="{time:YYYY-MM-DD HH:mm:ss.SSS} | {message}",
+    filter=lambda record: record["extra"].get("conv", False),
+    enqueue=True,
+    rotation="00:00",
+    retention="7 days",
+    encoding="utf-8",
+)
+
 user_prompt_content = {}
 
 # 全局状态变量
@@ -504,10 +517,18 @@ async def chat_streaming_endpoint(
 
     try:
         # 3. LLM生成回复
+        logger.info(
+            f"── 用户 [{username}] 输入: {user_text}",
+            conv=True,
+        )
         llm_result = await llm_chat(user_text, username)
         reply_text = llm_result.get("content", "")
         reply_instruct = llm_result.get("instruct", "")
         logger.info(f"LLM回复: {reply_text[:50]}..., instruct: {reply_instruct}")
+        logger.info(
+            f"── LLM [{username}] 回复: {reply_text}",
+            conv=True,
+        )
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"LLM处理失败: {str(e)}")
 

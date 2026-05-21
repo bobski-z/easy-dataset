@@ -24,13 +24,17 @@ EXTRA_ARGS=()
 
 if [ "$MODEL_SIZE" = "4b" ]; then
     MODEL_PATH="/root/zhb/vllm/qwen3.5-4b"
-    GPU_MEMORY_UTILIZATION=0.1
+    GPU_MEMORY_UTILIZATION=0.2
     PORT=8002
-    MAX_MODEL_LEN=1024
-    MAX_SEQS_NUM=1
+    MAX_MODEL_LEN=4096
+    MAX_SEQS_NUM=16
+    # 加载lora权重
+    EXTRA_ARGS+=(--enable-lora)
+    EXTRA_ARGS+=(--lora-modules chat_lora=/root/zhb/vllm/qwen3.5-4b/chat_lora)
+    EXTRA_ARGS+=(--max-lora-rank 32)
     # 仅 4b 模型有效的参数
     # 这组参数占用现存 8G
-    EXTRA_ARGS+=(--language-model-only)
+    # EXTRA_ARGS+=(--language-model-only)
 
 elif [ "$MODEL_SIZE" = "9b" ]; then
     MODEL_PATH="/root/zhb/vllm/qwen3.5-9b"
@@ -43,8 +47,8 @@ elif [ "$MODEL_SIZE" = "27b" ]; then
     MODEL_PATH="/root/zhb/vllm/qwen3.6-27b-fp8"
     GPU_MEMORY_UTILIZATION=0.9
     PORT=20265
-    MAX_MODEL_LEN=65536
-    MAX_SEQS_NUM=12
+    MAX_MODEL_LEN=131072
+    MAX_SEQS_NUM=8
     # 仅 27b 模型有效的参数
     EXTRA_ARGS+=(--enable-chunked-prefill)
     EXTRA_ARGS+=(--enable-prefix-caching)
@@ -56,7 +60,7 @@ elif [ "$MODEL_SIZE" = "27b" ]; then
     EXTRA_ARGS+=(-O3)
     # 启动MTP
     # EXTRA_ARGS+=(--enforce-eager)
-    EXTRA_ARGS+=(--speculative-config '{"method":"qwen3_next_mtp","num_speculative_tokens":1}')
+    # EXTRA_ARGS+=(--speculative-config '{"method":"qwen3_next_mtp","num_speculative_tokens":1}')
 
 else
     echo "Error: Invalid model size '$MODEL_SIZE'. Choose '4b' '9b' or '27b'."

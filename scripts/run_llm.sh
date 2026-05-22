@@ -30,7 +30,7 @@ if [ "$MODEL_SIZE" = "4b" ]; then
     MAX_SEQS_NUM=16
     # 加载lora权重
     EXTRA_ARGS+=(--enable-lora)
-    EXTRA_ARGS+=(--lora-modules chat_lora=/root/zhb/vllm/qwen3.5-4b/chat_lora)
+    EXTRA_ARGS+=(--lora-modules chat_lora=/root/zhb/llamafactory/saves/Qwen3.5-4B-Base/lora/train_2026-05-22-09-14-35)
     EXTRA_ARGS+=(--max-lora-rank 32)
     # 仅 4b 模型有效的参数
     # 这组参数占用现存 8G
@@ -42,6 +42,10 @@ elif [ "$MODEL_SIZE" = "9b" ]; then
     PORT=8002
     MAX_MODEL_LEN=4096
     MAX_SEQS_NUM=16
+    # 加载lora权重
+    EXTRA_ARGS+=(--enable-lora)
+    EXTRA_ARGS+=(--lora-modules chat_lora=/root/zhb/llamafactory/saves/Qwen3.5-9B-Base/lora/train_2026-05-22-11-12-26)
+    EXTRA_ARGS+=(--max-lora-rank 32)
 
 elif [ "$MODEL_SIZE" = "27b" ]; then
     MODEL_PATH="/root/zhb/vllm/qwen3.6-27b-fp8"
@@ -61,6 +65,23 @@ elif [ "$MODEL_SIZE" = "27b" ]; then
     # 启动MTP
     # EXTRA_ARGS+=(--enforce-eager)
     # EXTRA_ARGS+=(--speculative-config '{"method":"qwen3_next_mtp","num_speculative_tokens":1}')
+
+elif [ "$MODEL_SIZE" = "27b-awq" ]; then
+    MODEL_PATH="/root/zhb/vllm/qwen3.6-27b-awq-int4"
+    GPU_MEMORY_UTILIZATION=0.9
+    PORT=20265
+    MAX_MODEL_LEN=131072
+    MAX_SEQS_NUM=8
+    # 仅 27b 模型有效的参数
+    EXTRA_ARGS+=(--enable-chunked-prefill)
+    EXTRA_ARGS+=(--enable-prefix-caching)
+    EXTRA_ARGS+=(--quantization compressed-tensors)
+    EXTRA_ARGS+=(--dtype float16)
+    EXTRA_ARGS+=(--max_num_batched_tokens 8192)
+    EXTRA_ARGS+=(--reasoning-parser qwen3)
+    EXTRA_ARGS+=(--enable-auto-tool-choice)
+    EXTRA_ARGS+=(--tool-call-parser qwen3_coder)
+    EXTRA_ARGS+=(-O3)
 
 else
     echo "Error: Invalid model size '$MODEL_SIZE'. Choose '4b' '9b' or '27b'."

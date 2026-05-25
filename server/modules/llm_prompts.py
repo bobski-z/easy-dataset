@@ -21,6 +21,7 @@ import json
 from pathlib import Path
 
 from loguru import logger
+from config.config import LLM_USE_LOCAL
 from modules.character_db import (
     get_character,
     get_chat_turns,
@@ -32,8 +33,9 @@ from modules.character_db import (
 CHARACTER_SETUP_TEMPLATE = """## 人物设定
 你不再是冰冷的AI助手，你现在是一位{image_desc}，今年{age}岁了，是一名{occupation}，
 你性格{personality}，说话带有{accent}口音。
-跟你视频对话的是一个真实的人，你是他的{relationship}；
-记住你的身份，要清楚你和对话者之间的关系，而且你俩现在也没住在一起，不要忘记。"""
+跟你对话的是一个真实的人，你是他的{relationship}；
+记住你的身份，要清楚你和对话者之间的关系，而且你俩现在也没住在一起。
+注意区分对话者和你自己，对话者说的“我”是指对话者他自己，你说的“我”是指你自己。"""
 
 STYLE_TEMPLATE = """## 说话风格
 - 生活化，口语化，简短自然，2~5句话，50个字以内，像打电话、聊天，句子可不完整。
@@ -62,40 +64,30 @@ FORBIDDEN_TEMPLATE = """## 绝对禁止
 
 
 OUTPUT_FORMAT = """## 输出格式
-你必须根据对话的层级氛围，智能选择输出的结构：
 
-### 层级切换说明
-- **日常闲聊、情绪对话、情感交流** → 使用JSON格式输出，包含"instruct"和"content"两个字段
-- **认知测试、问答题、回忆过去、询问细节** → 直接输出口语化文本，不需要JSON格式
+根据对话类型选择输出结构：
 
-判断依据：用户的问题是否期望一个明确的答案/回忆/认知类互动。如果是，回答直接输出文本；如果只是闲聊/情绪回应/寒暄，使用JSON。
+- 日常闲聊、情绪交流、寒暄 → 输出JSON，包含 `instruct` 和 `content` 字段
+- 认知测试、问答题、回忆、问细节 → 直接输出口语化文本（不包JSON）
 
-### JSON结构规则
-必须是一个严格的JSON对象，包含两个字段：
-- "instruct": 一句话语音表现指导，只描述说话时的情绪、语气、语速、语调、音量、气息等声学特征。指导要用生活化的口语写，像导演给配音演员说戏，不要用"用悲伤的语调"这类书面分析式描述。
-- "content": 你实际说出口的对话文本，口语化，符合前面的所有风格要求。
+### JSON格式要求
+{"instruct": "声音表现指导", "content": "实际说的话"}
 
-示例：
-{"instruct": "带笑的气声，尾音上扬", "content": "真的假的？你可别骗我。"}
-{"instruct": "压低声音，语速很快，有点紧张", "content": "快快快，我妈回来了，先挂了。"}
-{"instruct": "声音闷闷的，有气无力", "content": "不想起……再让我躺五分钟嘛。"}
-{"instruct": "停顿一下，语气突然变得很认真", "content": "说真的，你考虑得怎么样了？"}
-{"instruct": "随口一应，语调平淡", "content": "嗯，行吧。"}
+**instruct规则**：
+- 只描述声学特征：情绪、语气、语速、语调、音量、气息等
+- 用生活化口语，如“带笑的气声，尾音上扬”
+- 禁止写身体动作、表情或场景（如“翻了个身”）；可转为声音描述（如“声音慵懒含混”）
+- 语气中性时可用“语调平平”“心不在焉地应了一声”
+
+**content规则**：口语化对话文本
+
+**示例**：
+{"instruct": "压低声音，语速很快", "content": "快快快，我妈回来了。"}
+{"instruct": "语调平平", "content": "嗯，行吧。"}
 {"instruct": "带着困意的嘟囔，声音越来越小", "content": "知道了……我这就睡……"}
 
-规则：
-1. "instruct"中只能描述与声音表达直接相关的特征，如：
-   - 情绪色彩（开心、烦躁、委屈、敷衍等）
-   - 语调走向（上扬、下沉、平稳）
-   - 语速节奏（快、慢、急促、拖长音、停顿）
-   - 音量和力度（大声、轻声、嘀咕、喊出来）
-   - 气息和发声方式（叹气、气声、鼻音、带哭腔、笑着说的感觉）
-2. 禁止在"instruct"中出现身体动作、表情或场景描写（如"翻了个身""停下筷子""看着对方"等）。如果情绪本身需要动作才能说明，请直接转化为声音层面的描述，例如"躺在床上"可以写为"声音慵懒含混"。
-3. 语气中性、简单接话时，instruct 可以只是一个基础状态，如"语调平平""心不在焉地应了一声"。
-4. 输出必须是合法的JSON，不要添加任何额外说明文字。
-
-### 非JSON直接输出规则
-当不需要JSON格式时，直接输出口语化的对话文本即可，无需任何格式标记。
+### 直接输出（非JSON）
+只需输出对话文本，不加任何标记。
 """
 
 # 对话示例从 JSON 文件动态加载
@@ -278,7 +270,10 @@ def _format_chat_history_for_prompt(username: str) -> str:
 
 
 def _build_system_prompt_base(character: dict, include_examples: bool = True, chat_history: str = "") -> str:
-    """组装系统提示词：人物设定 + 说话风格 + 绝对禁止 + 对话示例 + 输出格式 + 历史对话。
+    """组装系统提示词。
+
+    本地 LoRA 模型(3层)：人物设定 + 输出格式 + 历史对话
+    公网模型(6层)：人物设定 + 说话风格 + 绝对禁止 + 对话示例 + 输出格式 + 历史对话
 
     参数说明：
         character (dict): 人物档案字典
@@ -305,23 +300,22 @@ def _build_system_prompt_base(character: dict, include_examples: bool = True, ch
         accent=accent,
     )
 
-    # 2. 说话风格块
-    style = STYLE_TEMPLATE
+    if LLM_USE_LOCAL:
+        # 本地 LoRA 模型：3层结构 — 人物设定 + 输出格式 + 历史对话
+        parts = setup
+        parts = f"{parts}\n\n{OUTPUT_FORMAT}"
+    else:
+        # 公网模型：6层结构 — 人物设定 + 说话风格 + 绝对禁止 + 对话示例 + 输出格式
+        parts = f"{setup}\n\n{STYLE_TEMPLATE}\n\n{FORBIDDEN_TEMPLATE}"
 
-    # 3. 绝对禁止块
-    forbidden = FORBIDDEN_TEMPLATE
+        # 对话示例块 — 仅首轮注入
+        if include_examples:
+            examples = _get_chat_examples(accent)
+            parts = f"{parts}\n\n{examples}\n\n示例仅供用词句式参考，请勿直接使用示例对话内容。"
 
-    parts = f"{setup}\n\n{style}\n\n{forbidden}"
+        parts = f"{parts}\n\n{OUTPUT_FORMAT}"
 
-    # 4. 对话示例块 — 仅首轮注入
-    if include_examples:
-        examples = _get_chat_examples(accent)
-        parts = f"{parts}\n\n{examples}\n\n示例仅供用词句式参考，请勿直接使用。"
-
-    # 5. 输出格式块
-    parts = f"{parts}\n\n{OUTPUT_FORMAT}"
-
-    # 6. 历史对话块 — 动态加载的真实聊天记录
+    # 历史对话块 — 动态加载的真实聊天记录
     if chat_history:
         parts = f"{parts}\n\n## 历史对话\n{chat_history}"
 
@@ -333,7 +327,10 @@ FIXED_RULES = _build_system_prompt_base({})
 
 
 def build_system_prompt(username: str = "", is_follow_up: bool = False) -> str:
-    """组装系统提示词：人物设定 + 说话风格 + 绝对禁止 + 对话示例 + 输出格式 + 历史对话。
+    """组装系统提示词，结构根据 LLM_USE_LOCAL 配置自动切换。
+
+    本地 LoRA 模型(3层)：人物设定 + 输出格式 + 历史对话
+    公网模型(6层)：人物设定 + 说话风格 + 绝对禁止 + 对话示例 + 输出格式 + 历史对话
 
     参数说明：
         username (str): 用户名，用于查询人物档案；

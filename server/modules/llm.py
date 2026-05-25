@@ -5,33 +5,30 @@
 大语言模型（LLM）对话模块
 
 功能说明：
-    本模块提供大语言模型对话功能，通过调用本地vLLM服务器
+    本模块提供大语言模型对话功能，支持本地vLLM和公网阿里云DashScope两种模式
     生成智能回复。该模块是AI亲情陪护系统的核心组件之一，负责理解用户意图
     并生成温暖、贴心的回复内容。
 
 主要功能：
     - chat: 根据用户输入生成AI回复（同步）
     - chat_streaming: 流式生成AI回复（异步）
-    - 调用本地vLLM服务，不依赖公网模型
+    - 根据 LLM_USE_LOCAL 配置开关选择本地或公网模型
     - 支持基于用户名的个性化提示词生成
 
-提示词结构：
-    - 人物设定：图片识别结果、年龄、职业、关系、性格、口音
-    - 说话风格：口语化、简短、拉家常风格约束
-    - 绝对禁止：AI词汇、说教、过度热情等禁止事项
-    - 对话示例：根据口音动态选择示例集
-    - 聊天历史：本次对话的最近几轮聊天记录（通过messages注入）
+提示词结构（随模型选择切换）：
+    本地 LoRA 模型(3层)：人物设定 + 输出格式 + 历史对话
+    公网模型(6层)：人物设定 + 说话风格 + 绝对禁止 + 对话示例 + 输出格式 + 历史对话
 
 技术架构：
-    - 核心服务: 本地vLLM服务器
+    - 核心服务: 本地vLLM服务器 或 阿里云DashScope
     - 推理模式: 异步流式生成
-    - 使用AsyncOpenAI客户端
+    - 使用AsyncOpenAI/OpenAI客户端
     - 提示词组装已拆分为 llm_prompts.py 模块
 
 依赖配置：
-    - LOCAL_LLM_MODEL: 大语言模型名称
-    - LOCAL_LLM_URL: vLLM服务器地址
-    - LOCAL_LLM_KEY: API密钥
+    - LLM_USE_LOCAL: 模型选择开关（True=本地, False=公网）
+    - LOCAL_LLM_MODEL/URL/KEY: 本地vLLM配置
+    - REMOTE_LLM_MODEL/URL/KEY: 公网DashScope配置
 
 使用示例：
     from server.modules.llm import chat, chat_streaming
@@ -54,19 +51,41 @@ from _version import __version__, __author__
 
 from openai import AsyncOpenAI, OpenAI
 from loguru import logger
-from config.config import LOCAL_LLM_MODEL, LOCAL_LLM_URL, LOCAL_LLM_KEY
+from config.config import (
+    LOCAL_LLM_MODEL, LOCAL_LLM_URL, LOCAL_LLM_KEY,
+    REMOTE_LLM_MODEL, REMOTE_LLM_URL, REMOTE_LLM_KEY,
+    LLM_USE_LOCAL,
+)
 
-model_name = LOCAL_LLM_MODEL
-
-# 全局复用客户端，避免每次请求重复创建
-_llm_client = OpenAI(
+# 本地 LoRA 客户端（始终创建，避免每次请求重复实例化）
+_local_llm_client = OpenAI(
     base_url=LOCAL_LLM_URL,
     api_key=LOCAL_LLM_KEY,
 )
-_llm_async_client = AsyncOpenAI(
+_local_llm_async_client = AsyncOpenAI(
     base_url=LOCAL_LLM_URL,
     api_key=LOCAL_LLM_KEY,
 )
+
+# 公网模型客户端
+_remote_llm_client = OpenAI(
+    base_url=REMOTE_LLM_URL,
+    api_key=REMOTE_LLM_KEY,
+)
+_remote_llm_async_client = AsyncOpenAI(
+    base_url=REMOTE_LLM_URL,
+    api_key=REMOTE_LLM_KEY,
+)
+
+# 根据配置开关选择当前使用的模型和客户端
+if LLM_USE_LOCAL:
+    model_name = LOCAL_LLM_MODEL
+    _llm_client = _local_llm_client
+    _llm_async_client = _local_llm_async_client
+else:
+    model_name = REMOTE_LLM_MODEL
+    _llm_client = _remote_llm_client
+    _llm_async_client = _remote_llm_async_client
 
 from modules.character_db import (
     get_character, get_chat_context, update_chat_context,
@@ -218,7 +237,7 @@ async def chat_streaming(user_text: str, username: str = ""):
 
     try:
         stream = await _llm_async_client.chat.completions.create(
-            model=LOCAL_LLM_MODEL,
+            model=model_name,
             messages=messages,
             temperature=TEMP_CHAT,
             stream=True,

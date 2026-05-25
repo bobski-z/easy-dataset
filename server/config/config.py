@@ -53,27 +53,31 @@ API_HOST = "0.0.0.0"  # API服务主机地址
 API_PORT = 20261  # API服务端口
 API_PREFIX = "/chat"  # API接口前缀
 
+
 # ==================== 语音识别（ASR）配置 ====================
 LOCALASR_HOST = "localhost"  # 本地ASR API服务地址
 LOCALASR_PORT = 8001  # 本地ASR API服务端口
-
-# ASR 模型选择开关：True 使用本地模型，False 使用公网模型
-ASR_USE_LOCAL = True
 
 PUBLICASR_HOST = "https://api.siliconflow.cn/v1/audio/transcriptions"
 PUBLICASR_MODEL = "FunAudioLLM/SenseVoiceSmall"  # 公网ASR API服务模型
 PUBLICASR_KEY = "sk-cioljyeithbjrjdhxlodasrlwpbfemaujpieyhubqgefbfwc"  # 公网ASR API服务密钥
 
+# ASR 模型选择开关：True 使用本地模型，False 使用公网模型
+ASR_USE_LOCAL = True
+
 
 # ==================== 大语言模型（LLM）配置 ====================
-# LOCAL_LLM_MODEL = "agent_llm"  # 大语言模型
-LOCAL_LLM_MODEL = "chat_lora"  # 大语言模型
+LOCAL_LLM_MODEL = "agent_llm"  # 大语言模型
+LOCAL_LLM_LORA = "chat_lora"  # LoRA模型
 LOCAL_LLM_URL = "http://localhost:8002/v1"  # LLM API地址
 LOCAL_LLM_KEY = "EMPTY"  # LLM API密钥
 
-# LOCAL_LLM_MODEL = "qwen-flash-character-2026-02-26"  # 大语言模型
-# LOCAL_LLM_URL = "https://dashscope.aliyuncs.com/compatible-mode/v1"
-# LOCAL_LLM_KEY = "sk-2c23e3b6a0ee4f3ebf8c5c2a3f62fcb6"
+REMOTE_LLM_MODEL = "qwen-flash-character-2026-02-26"  # 大语言模型
+REMOTE_LLM_URL = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+REMOTE_LLM_KEY = "sk-2c23e3b6a0ee4f3ebf8c5c2a3f62fcb6"
+
+# LLM 模型选择开关：True 使用本地模型，False 使用公网模型
+LLM_USE_LOCAL = False
 
 
 # ==================== TTS（文本转语音）服务配置 ====================
